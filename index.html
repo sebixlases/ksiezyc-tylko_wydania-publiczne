@@ -1,0 +1,1857 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Księżyc nad Polską · 3D GPU</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  html,body{margin:0;height:100%;background:#05070c;overflow:hidden;font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif;color:#e8ecf4;user-select:none}
+  canvas{position:fixed;left:0;top:0;width:100%;height:100vh;height:100dvh;display:block}
+  body.hidecursor{cursor:none}
+  .shadow{text-shadow:0 1px 8px #000,0 0 2px #000}
+  #info{position:fixed;left:44px;top:30px;opacity:0;transition:opacity 1.5s;pointer-events:none}
+  #info.show{opacity:.9}
+  #info .phase{font-size:34px;font-weight:300}
+  #info .sub{font-size:15px;opacity:.75;margin-top:6px;line-height:1.55}
+  #clock{position:fixed;right:44px;top:22px;font-size:54px;font-weight:200;opacity:.6;pointer-events:none}
+  #panel{position:fixed;left:50%;bottom:30px;width:min(1180px,calc(100vw - 40px));box-sizing:border-box;transform:translate(-50%,24px);opacity:0;pointer-events:none;transition:opacity .4s,transform .4s;
+    padding:14px 20px 10px;background:rgba(16,20,32,.66);backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px);
+    border:1px solid rgba(255,255,255,.12);border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.5);max-width:calc(100vw - 40px)}
+  #panel.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+  /* ekran dotykowy: panel tylko z przycisku „Ustawienia”, dotknięcie nieba/obiektu go nie otwiera */
+  #gear,#pclose{display:none}
+  body.touch #gear{display:block;position:fixed;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:30;padding:9px 14px;border-radius:22px;
+    background:rgba(16,22,36,.62);color:#e5ebf6;border:1px solid rgba(255,255,255,.18);font:inherit;font-size:14px;backdrop-filter:blur(6px)}
+  body.touch.popen #gear{display:none}
+  body.touch #pclose{display:inline-block}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .row+.row{margin-top:12px}
+  #locrow .lbl{font-size:13px;opacity:.85} #locq{flex:1 1 160px;min-width:0;padding:7px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.3);color:inherit;font:inherit;font-size:14px}
+  body.tv #locme{display:none}
+  body.tv #dsolist{top:12px;bottom:12px;right:12px;width:380px}            /* TV: lista na całą wysokość, panel jej nie zasłania */
+  body.tv #dcard{top:12px;max-height:calc(100vh - 24px)}
+  #locres{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px} #locres:empty{display:none} #locres button{font-size:13px} #locres .note{font-size:12px;opacity:.8}
+  button{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:#e5ebf6;padding:8px 14px;border-radius:8px;font:inherit;font-size:14px;cursor:pointer}
+  button:hover{background:rgba(255,255,255,.15)}
+  button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #ffd76a;outline-offset:2px}
+  button.on{background:rgba(120,150,255,.45);border-color:rgba(180,200,255,.6)}
+  .sp{flex:1}
+  .sl{display:flex;flex-direction:column;gap:3px;font-size:12px;min-width:140px;flex:1 1 140px}
+  .sl span{display:flex;justify-content:space-between;opacity:.85}
+  input[type=range]{accent-color:#9fb6ff;width:100%}
+  #hint{font-size:11px;opacity:.5;text-align:center;margin-top:8px}
+.plab{position:fixed;left:0;top:0;pointer-events:none;font-size:13px;white-space:nowrap;transition:opacity .6s;will-change:transform}
+  .plab .ring{position:absolute;left:-9px;top:-9px;width:18px;height:18px;border:1px solid rgba(220,230,255,.55);border-radius:50%}
+  .plab .tx{position:absolute;left:14px;top:-22px;padding:1px 6px;border-left:1px solid rgba(220,230,255,.5);color:#e9eefb;text-shadow:0 1px 4px #000}
+  .plab .tx small{opacity:.65;margin-left:5px}
+  .plab.edge .ring{display:none}
+  .plab.edge .tx{left:0;top:-10px;border:0;background:rgba(16,20,32,.55);border-radius:6px;padding:3px 8px}
+.dmk{position:fixed;left:0;top:0;cursor:pointer;pointer-events:auto;--c:#fff}
+  .dmk i{position:absolute;left:-7px;top:-7px;width:14px;height:14px;border:1.5px solid var(--c);border-radius:3px;opacity:.85;transform:rotate(45deg)}
+  .dmk span{position:absolute;left:12px;top:-8px;font-size:12px;white-space:nowrap;color:var(--c);text-shadow:0 1px 4px #000,0 0 2px #000;opacity:.9}
+  .dmk.sel i{width:20px;height:20px;left:-10px;top:-10px;border-width:2px;opacity:1}
+  .dmk:hover span,.dmk.sel span{opacity:1;font-weight:600}
+  .dmk.edge i{border-style:dashed}
+  .dmk.edge.r span{left:auto;right:14px;text-align:right}
+  .dmk b.ar{position:absolute;top:-10px;font-size:15px;color:var(--c);text-shadow:0 1px 4px #000;display:none}
+  .dmk.edge b.ar{display:block;left:-26px}.dmk.edge.r b.ar{left:14px}
+  #dsolist{position:fixed;right:18px;top:96px;bottom:200px;width:340px;display:none;flex-direction:column;background:rgba(14,18,30,.82);backdrop-filter:blur(14px);
+    border:1px solid rgba(255,255,255,.12);border-radius:12px;overflow:hidden;z-index:5}
+  #dsolist.open{display:flex}
+  #dsolist header{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.08);font-size:14px}
+  #dsolist header{flex-wrap:wrap}
+  #dsolist header b{flex:1 1 150px;min-width:0}
+  #dsosort{order:3;flex:1 1 100%;max-width:100%}
+  #dsolist select{background:#1b2236;color:#e5ebf6;border:1px solid rgba(255,255,255,.15);border-radius:6px;padding:5px;font:inherit;font-size:13px}
+  #dsoitems{overflow:auto;padding:6px}
+  .dfilt{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.08)}
+  .dfilt select,.dfilt input{flex:1 1 120px;min-width:0;background:#1b2236;color:#e5ebf6;border:1px solid rgba(255,255,255,.15);border-radius:6px;padding:6px;font:inherit;font-size:13px}
+  .ditem{display:flex;gap:8px;align-items:center;width:100%;text-align:left;margin:2px 0;padding:7px 8px;background:transparent;border:1px solid transparent}
+  .ditem.on{border-color:rgba(180,200,255,.5);background:rgba(120,150,255,.18)}
+  .ditem .dn{flex:1;min-width:0;font-size:13px}.ditem small{display:block;opacity:.6;font-size:11px}
+  .ditem .dv{text-align:right;font-size:12px;white-space:nowrap}
+  .dnote{font-size:12px;opacity:.7;padding:6px}
+  #dcard{position:fixed;left:44px;top:200px;width:320px;display:none;background:rgba(14,18,30,.88);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.14);
+    border-radius:12px;padding:12px 14px 14px;z-index:6;font-size:13px;max-height:calc(100vh - 240px);overflow:auto}
+  #dcard.open{display:block}
+  #dcard h3{margin:10px 0 2px;font-size:19px;font-weight:600}
+  #dcard p{margin:8px 0;line-height:1.45;opacity:.9}
+  .dmeta{opacity:.65;font-size:12px}
+  .dthumb{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:#060912}
+  .dthumb .dico,.dthumb img{position:absolute;inset:0;width:100%;height:100%}
+  .dthumb img{opacity:0;transition:opacity .5s;object-fit:cover}.dthumb img.ok{opacity:1}
+  .dfov{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:1.5px dashed rgba(255,230,120,.9)}
+  .dcap{position:absolute;left:6px;bottom:4px;font-size:10px;opacity:.75;text-shadow:0 1px 3px #000}
+  .dgrid{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:8px 0 10px}.dgrid span{opacity:.6}.dgrid b{font-weight:500}
+  .dco{font-variant-numeric:tabular-nums}
+  .dx{position:absolute;right:8px;top:8px;padding:2px 8px;z-index:2}
+  .dcopy{width:100%}
+  /* jasne niebo (dzień / jasny zmierzch): etykiety ciemne, na ciemnym niebie jasne */
+  #info,#clock,.plab .tx,.plab .ring,.dmk{transition:color 1.5s,border-color 1.5s,text-shadow 1.5s,background 1.5s,filter 1.5s}
+  body.sky-light #info,body.sky-light #clock{color:#0e1320;text-shadow:0 1px 6px rgba(255,255,255,.75),0 0 2px rgba(255,255,255,.9)}
+  body.sky-light #clock{opacity:.8;text-shadow:0 0 6px rgba(255,255,255,.45)}
+  body.sky-light .plab .tx{color:#0f1524;border-left-color:rgba(15,25,45,.6);text-shadow:0 1px 4px rgba(255,255,255,.85)}
+  body.sky-light .plab .ring{border-color:rgba(15,25,45,.6)}
+  body.sky-light .plab.edge .tx{background:rgba(255,255,255,.6)}
+  body.sky-light .dmk{filter:brightness(.42) saturate(1.8)}
+  body.sky-light .dmk span{text-shadow:0 1px 4px rgba(255,255,255,.9),0 0 2px #fff}
+  @media (max-height:520px){            /* telefon w poziomie */
+    #info{left:14px;top:8px}
+    #info .phase{font-size:18px}
+    #info .sub{font-size:11px;line-height:1.35;max-width:55vw}
+    #clock{right:14px;top:6px;font-size:26px}
+    #panel{bottom:6px;padding:8px 10px 6px;max-height:86vh;overflow:auto}
+    .row+.row{margin-top:8px}
+    button{padding:5px 9px;font-size:12px}
+    .sl{font-size:11px;min-width:120px;flex-basis:120px}
+    #hint{display:none}
+    #dsolist{top:8px;bottom:8px;right:8px;width:300px}
+    #dcard{top:8px;left:8px;max-height:calc(100vh - 16px);width:280px}
+    .dthumb{max-height:40vh;aspect-ratio:auto;height:40vh}
+  }
+  @media (max-width:640px){
+    #info{left:16px;top:14px;right:16px}
+    #info .phase{font-size:22px}
+    #info .sub{font-size:12px;line-height:1.45}
+    #clock{right:16px;top:auto;bottom:16px;font-size:30px}
+    #panel{bottom:10px;padding:10px 12px 8px;max-height:62vh;overflow:auto}
+    button{padding:7px 10px;font-size:13px}
+    #dsolist{left:10px;right:10px;width:auto;top:auto;bottom:10px;height:55vh}
+    #dcard{left:10px;right:10px;width:auto;top:120px}
+    .plab .tx,.dmk span{font-size:11px}
+  }
+  #err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:40px;font-size:18px}
+</style>
+</head>
+<body class="hidecursor">
+<canvas id="c"></canvas>
+<div id="info" class="shadow"><div class="phase" id="phaseName">…</div><div class="sub" id="phaseSub"></div></div>
+<div id="clock" class="shadow"></div>
+<div id="err"></div>
+<div id="plabels"></div>
+<div id="dsomarks"></div>
+<div id="dcard"></div>
+<div id="dsolist"><header><b>🔭 Cele dla DWARF mini<small id="dsosrc" style="display:block;font-weight:400;opacity:.6;font-size:11px"></small></b><select id="dsosort"><option value="best">Najlepsze tej nocy</option><option value="photo">Do zdjęć Dwarfem: wypełniają kadr</option><option value="now">Najwyżej teraz</option><option value="near">Najbliżej Ziemi</option></select><button id="dsoclose">✕</button></header><div class="dfilt"><select id="dsotype"><option value="">Wszystkie typy</option><option value="EN,RN,SNR,DN,PN">Mgławice</option><option value="G">Galaktyki</option><option value="OC,GC">Gromady</option><option value="KOM">Komety</option><option value="MET">Roje meteorów</option></select><input id="dsoq" type="search" placeholder="Szukaj: M42, Orion, Wir…"><select id="dsosky" style="flex-basis:100%"><option value="12">Na niebie: 12 najlepszych</option><option value="30">Na niebie: 30 najlepszych</option><option value="0">Na niebie: wszystkie nad horyzontem (wg filtra typu)</option></select></div><div id="dsoitems"></div></div>
+<button id="gear" aria-label="Ustawienia">⚙ Ustawienia</button>
+<div id="panel">
+  <div class="row" id="locrow"><span class="lbl">📍 Miejsce:</span><input id="locq" type="search" enterkeyhint="search" placeholder="np. Wrocław, Paryż albo 51.11, 17.03"><button id="locgo">Szukaj</button><button id="locme">Moja lokalizacja</button></div>
+  <div id="locres"></div>
+  <div class="row" id="scenes">
+    <button data-s="0">🌊 Woda</button><button data-s="1">🌲 Las</button><button data-s="2">🏙️ Miasto z daleka</button>
+    <button data-s="3">🏔️ Góry</button><button data-s="4">✨ Samo niebo</button>
+    <span class="sp"></span><button id="pclose" aria-label="Zamknij ustawienia">✕ Zamknij</button>
+    <button id="dsobtn">🔭 Cele foto</button><button id="dsolistbtn">Lista celów</button><button id="cloudauto">☁ Chmury: prognoza</button><button id="daymode">☀ Tryb dzienny: wł.</button><button id="labels">Etykiety planet: wł.</button><button id="qual">Jakość: Auto</button><button id="fs">⛶ Pełny ekran</button>
+  </div>
+  <div class="row">
+    <label class="sl"><span>Jasność <b id="v_bright"></b></span><input id="bright" type="range" min="20" max="250"></label>
+    <label class="sl"><span>Poświata <b id="v_glow"></b></span><input id="glow" type="range" min="0" max="250"></label>
+    <label class="sl"><span>Rozmiar Księżyca <b id="v_size"></b></span><input id="size" type="range" min="30" max="250"></label>
+    <label class="sl"><span>Chmury <b id="v_clouds"></b></span><input id="clouds" type="range" min="0" max="100"></label>
+    <label class="sl"><span>Drżenie kamery <b id="v_shake"></b></span><input id="shake" type="range" min="0" max="100"></label>
+    <label class="sl"><span>Szum <b id="v_grain"></b></span><input id="grain" type="range" min="0" max="100"></label>
+    <label class="sl"><span>Światła miasta <b id="v_city"></b></span><input id="city" type="range" min="0" max="100"></label>
+  </div>
+  <div class="row">
+    <label class="sl" style="flex:4"><span>Czas <b id="v_time">teraz</b></span><input id="tshift" type="range" min="0" max="24" step="0.25" value="0"></label>
+    <button id="live">Na żywo</button><button id="jump">Do wschodu Księżyca</button>
+  </div>
+  <div id="hint">Rusz myszą lub naciśnij OK na pilocie, aby pokazać panel · strzałki – wybór · Wstecz – zamknij · F – pełny ekran · <span id="gpuinfo"></span></div>
+</div>
+
+<script src="dane_online.js" onerror="void 0"></script>
+<script id="fs-src" type="x-shader/x-fragment">
+// ============================================================================
+//  KSIĘŻYC NAD POLSKĄ – scena 3D liczona w całości na GPU (raymarching)
+//  Wspólny kod dla OpenGL 3.3 (Windows) i WebGL2 (test). Nagłówek #version
+//  dokleja program.
+// ============================================================================
+precision highp float;
+out vec4 fragColor;
+
+uniform vec2  uRes;       // rozdzielczość bufora
+uniform float uTime;      // czas [s]
+uniform vec3  uL;         // kierunek Słońca w układzie tarczy (x prawo, y góra, z do widza)
+uniform float uRot;       // kąt paralaktyczny (obrót tarczy względem zenitu)
+uniform float uIllum;     // oświetlona część tarczy 0..1
+uniform float uMoonI;     // natężenie światła Księżyca (1 = pełnia)
+uniform float uMoonAng;   // promień kątowy tarczy [rad]
+uniform float uBright;    // jasność (ekspozycja)
+uniform float uGlow;      // poświata (aureola)
+uniform float uClouds;    // zachmurzenie 0..1
+uniform float uScene;     // 0 woda, 1 las, 2 miasto, 3 góry, 4 niebo
+uniform float uLST;       // lokalny czas gwiazdowy [rad]
+uniform float uLat;       // szerokość geograficzna [rad]
+uniform float uCamAz;     // azymut kamery [rad] (od N przez E)
+uniform float uMoonEl;    // wysokość Księżyca w scenie [rad] (<0 = pod horyzontem)
+uniform float uMoonAz;    // położenie poziome względem osi kamery [rad]
+uniform float uShake;     // drżenie kamery 0..1
+uniform float uGrain;     // szum / ziarno 0..1
+uniform float uSunAlt;    // wysokość Słońca [rad] (prawdziwa, dla Polski)
+uniform float uSunAz;     // azymut Słońca względem osi kamery [rad]
+uniform float uCityL;     // światła miasta 0..1 (ułamek zapalonych okien, latarnie, łuna)
+uniform vec4  uPl[7];     // planety: kierunek (xyz, świat) + jasność (w)
+uniform vec3  uPlC[7];    // kolory planet
+uniform float uHasTex;    // 1 = są tekstury NASA
+uniform sampler2D uTexC;  // mapa albedo LRO (equirect)
+uniform sampler2D uTexH;  // mapa wysokości LOLA (equirect)
+
+#define PI 3.14159265
+// LOWQ (Android TV / wygaszacz): mniej kroków marszu promienia, dłuższe kroki – ok. 35% mniej pracy GPU
+#ifdef LOWQ
+#define Q(a,b) b
+#else
+#define Q(a,b) a
+#endif
+uniform float uFocal;               // ogniskowa kamery: 1.866 = ~30° w pionie; mniejsza na wąskich ekranach (telefon)
+#define FOCAL uFocal
+
+// globalne (ustawiane w main)
+float gPix;      // kąt jednego piksela [rad]
+vec3  gMd;       // kierunek na Księżyc (świat)
+vec3  gMoonCol;  // natężenie i kolor światła Księżyca przy gruncie
+vec3  gSkyAmb;   // światło rozproszone nieba
+float gCamY;
+vec3  gSd;       // kierunek na Słońce (Słońca nie rysujemy – tylko jego światło)
+vec3  gSunCol;   // światło słoneczne
+vec3  gLd;       // kierunek dominującego światła (do cieni)
+float gDay, gNight, gTw, gSunDom;
+int   gScene;
+
+// ---------------------------------------------------------------- szumy ----
+float hash12(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+vec2  hash22(vec2 p){vec3 p3=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));p3+=dot(p3,p3.yzx+33.33);return fract((p3.xx+p3.yz)*p3.zy);}
+float hash13(vec3 p3){p3=fract(p3*.1031);p3+=dot(p3,p3.zyx+31.32);return fract((p3.x+p3.y)*p3.z);}
+vec3  hash33(vec3 p3){p3=fract(p3*vec3(.1031,.1030,.0973));p3+=dot(p3,p3.yxz+33.33);return fract((p3.xxy+p3.yxx)*p3.zyx);}
+
+vec3 noised(vec2 x){
+  vec2 i=floor(x),f=fract(x); vec2 u=f*f*(3.-2.*f); vec2 du=6.*f*(1.-f);
+  float a=hash12(i),b=hash12(i+vec2(1,0)),c=hash12(i+vec2(0,1)),d=hash12(i+vec2(1,1));
+  return vec3(a+(b-a)*u.x+(c-a)*u.y+(a-b-c+d)*u.x*u.y, du*(vec2(b-a,c-a)+(a-b-c+d)*u.yx));
+}
+float noise(vec2 x){return noised(x).x;}
+const mat2 M2=mat2(1.6,1.2,-1.2,1.6);
+float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*noise(p);p=M2*p;a*=.5;}return s;}
+float fbm3o(vec2 p){float s=0.,a=.5;for(int i=0;i<3;i++){s+=a*noise(p);p=M2*p;a*=.5;}return s/.875;}
+float noise3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
+  return mix(mix(mix(hash13(i),hash13(i+vec3(1,0,0)),f.x),mix(hash13(i+vec3(0,1,0)),hash13(i+vec3(1,1,0)),f.x),f.y),
+             mix(mix(hash13(i+vec3(0,0,1)),hash13(i+vec3(1,0,1)),f.x),mix(hash13(i+vec3(0,1,1)),hash13(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm3(vec3 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*noise3(p);p=p*2.07+1.3;a*=.5;}return s;}
+
+float hg(float mu,float g){float g2=g*g;return (1.-g2)/(12.566*pow(1.+g2-2.*g*mu,1.5));}
+
+// ================================================================ KSIĘŻYC ===
+vec3 ll(float la,float lo){la=radians(la);lo=radians(lo);return vec3(cos(la)*sin(lo),sin(la),cos(la)*cos(lo));}
+float mare(vec3 n,float la,float lo,float r){return smoothstep(r*1.05,r*.35,distance(n,ll(la,lo)));}
+
+// zapasowa (proceduralna) powierzchnia, gdy brak tekstur NASA
+vec3 moonProcedural(vec3 nl){
+  vec3 nw=nl+.09*(vec3(fbm3(nl*4.+1.),fbm3(nl*4.+7.),fbm3(nl*4.+13.))-.5);
+  float m=0.;
+  m=max(m,mare(nw,33.,-16.,.40)); m=max(m,mare(nw,28.,17.5,.27)); m=max(m,mare(nw,8.5,31.,.31));
+  m=max(m,mare(nw,17.,59.,.17));  m=max(m,mare(nw,-7.8,51.,.22)); m=max(m,mare(nw,-15.,35.,.15));
+  m=max(m,mare(nw,-21.,-17.,.24)); m=max(m,mare(nw,-24.,-39.,.15)); m=max(m,mare(nw,18.,-57.,.48));
+  m=max(m,mare(nw,0.,-45.,.40));  m=max(m,mare(nw,56.,0.,.17)); m=max(m,mare(nw,55.,-28.,.15));
+  m=max(m,mare(nw,-10.,-28.,.20)); m=max(m,mare(nw,13.,5.,.17));
+  m=clamp(m*(.75+.5*fbm3(nl*5.)),0.,1.);
+  float a=.62-.36*m+.14*(fbm3(nl*11.)-.5)+.08*(fbm3(nl*30.)-.5);
+  a+=.35*smoothstep(.06,.0,distance(nl,ll(-43.,-11.)));
+  a+=.2*smoothstep(.05,0.,distance(nl,ll(9.6,-20.)));
+  a+=.3*smoothstep(.025,0.,distance(nl,ll(23.7,-47.4)));
+  return vec3(a)*vec3(1.,.98,.95);
+}
+
+// promień rd -> kolor tarczy (rgb) + pokrycie (a)
+vec4 moonDisk(vec3 rd){
+  float ca=dot(rd,gMd);
+  if(ca<cos(uMoonAng*1.02)) return vec4(0.);
+  vec3 mY=normalize(vec3(0.,1.,0.)-gMd*gMd.y); vec3 mX=cross(mY,gMd);
+  vec2 q=vec2(dot(rd,mX),dot(rd,mY))/sin(uMoonAng);
+  float r=length(q); if(r>1.) return vec4(0.);
+  float aa=smoothstep(1.,1.-1.5*gPix/uMoonAng,r);
+  vec3 ns=vec3(q,sqrt(max(1.-r*r,0.)));
+  float cr=cos(uRot),sr=sin(uRot);
+  vec3 nl=vec3(cr*ns.x-sr*ns.y,sr*ns.x+cr*ns.y,ns.z);   // układ selenograficzny
+  vec3 alb; vec3 nn=ns;
+  if(uHasTex>.5){
+    float lat=asin(clamp(nl.y,-1.,1.)), lon=atan(nl.x,nl.z);
+    vec2 uv=vec2(.5+lon/(2.*PI),.5-lat/PI);
+    float fsh=max(ns.z,.12);
+    float lodC=log2(max(1.,326.*gPix/uMoonAng/fsh));
+    float lodH=log2(max(1.,163.*gPix/uMoonAng/fsh));
+    alb=pow(textureLod(uTexC,uv,lodC).rgb,vec3(2.2))*1.9;
+    float e=1./1024.*exp2(lodH);
+    float hx=textureLod(uTexH,uv+vec2(e,0.),lodH).r-textureLod(uTexH,uv-vec2(e,0.),lodH).r;
+    float hy=textureLod(uTexH,uv-vec2(0.,e),lodH).r-textureLod(uTexH,uv+vec2(0.,e),lodH).r;
+    hx/=exp2(lodH); hy/=exp2(lodH);
+    float s=(20./1737.)/(2.*2.*PI/1024.)*3.;   // przewyższenie x3
+    vec3 Te=vec3(cos(lon),0.,-sin(lon));
+    vec3 Tn=vec3(-sin(lat)*sin(lon),cos(lat),-sin(lat)*cos(lon));
+    vec3 n2=normalize(nl-s*(hx/max(cos(lat),.2)*Te+hy*Tn));
+    nn=vec3(cr*n2.x+sr*n2.y,-sr*n2.x+cr*n2.y,n2.z);
+  } else {
+    alb=moonProcedural(nl);
+  }
+  // fotometria regolitu: Lommel–Seeliger
+  float dG=dot(ns,uL), dN=dot(nn,uL), mu=max(ns.z,.03);
+  // miękki terminator: półcień + łagodne wygaszanie (Lambert z zawinięciem) przechodzące w Lommel–Seeliger
+  float pen=smoothstep(-.09,.20,dN)*smoothstep(-.14,.10,dG);
+  float lam=pow(clamp((dN+.07)/1.07,0.,1.),1.15);
+  float ls=max(dN,0.)/(max(dN,0.)+mu)*2.;
+  float lit=mix(lam*1.3,ls,smoothstep(.05,.55,dG))*pen;
+  // ciepły odcień w pasie terminatora (rozproszenie w regolicie)
+  vec3 tcol=mix(vec3(1.06,.98,.88),vec3(1.),smoothstep(.0,.35,dG));
+  vec3 col=alb*tcol*lit*.9*pow(uMoonI,.3);
+  // światło popielate (odbite od Ziemi) – miękko wygasa w stronę oświetlonej części
+  col+=alb*vec3(.52,.64,.88)*.011*pow(1.-uIllum,1.6)*(.35+.65*pow(ns.z,.5))*(1.-.85*pen);
+  // ekstynkcja atmosferyczna (Księżyc nisko -> cieplejszy)
+  col*=gMoonCol/max(gMoonCol.g,1e-4)*vec3(1.,1.,1.);
+  return vec4(col,aa);
+}
+
+// =========================================================== NIEBO ========
+vec3 starsMW(vec3 rd){
+  if(rd.y<-.01) return vec3(0.);
+  float alt=asin(clamp(rd.y,-1.,1.)); float az=uCamAz+atan(rd.x,rd.z);
+  float sl=sin(uLat),cl=cos(uLat);
+  float dec=asin(clamp(sl*sin(alt)+cl*cos(alt)*cos(az),-1.,1.));
+  float H=atan(-sin(az)*cos(alt),cl*sin(alt)-sl*cos(alt)*cos(az));
+  float ra=uLST-H;
+  vec3 c=vec3(cos(dec)*cos(ra),cos(dec)*sin(ra),sin(dec));      // sfera niebieska
+  float ext=exp(-.10/(max(rd.y,0.)+.035));
+  vec3 col=vec3(0.);
+  for(int L=0;L<2;L++){
+    float K=(L==0)?55.:150.;
+    vec3 g=c*K; vec3 id=floor(g); vec3 h=hash33(id+float(L)*31.7);
+    if(h.x<((L==0)?.32:.40)){
+      vec3 sp=normalize((id+.3+.4*hash33(id+7.1))/K);
+      float d=length(c-sp);
+      float mag=pow(hash13(id+3.3),(L==0)?7.:12.);
+      float flux=((L==0)?3.:.45)*mag+.003;
+      float sz=gPix*.7;
+      float tw=1.+.6*(1.-ext)*sin(uTime*(7.+h.y*9.)+h.z*60.);
+      vec3 sc=mix(vec3(1.,.70,.45),vec3(.72,.82,1.),smoothstep(.15,.85,h.y));
+      col+=sc*flux*exp(-d*d/(sz*sz))*tw;
+    }
+  }
+  // Droga Mleczna (układ galaktyczny)
+  vec3 ngp=vec3(-.8677,-.1981,.4560), gc=vec3(-.0550,-.8734,-.4839);
+  float b=asin(clamp(dot(c,ngp),-1.,1.)); vec3 gy=cross(ngp,gc);
+  float l=atan(dot(c,gy),dot(c,gc));
+  float band=exp(-pow(b/.17,2.))*(.35+.65*pow(.5+.5*cos(l),2.));
+  band*=.5+.9*fbm(vec2(l*9.,b*22.)+1.);
+  float dust=fbm(vec2(l*5.,b*16.)+7.);
+  band*=1.-.8*smoothstep(.45,.75,dust)*exp(-pow(b/.07,2.));
+  col+=vec3(.85,.86,1.)*band*.03;
+  return col*ext*smoothstep(-.01,.02,rd.y);
+}
+
+float cityEnv(vec3 rd){ // kierunek na miasto
+  if(gScene!=2) return 0.;
+  float az=atan(rd.x,rd.z);
+  return exp(-pow((az+.11)/.42,2.));
+}
+
+vec3 skyBase(vec3 rd){
+  float y=max(rd.y,0.);
+  float mu=dot(rd,gMd);
+  // rozpraszanie Rayleigha światła Księżyca
+  vec3 ray=vec3(.26,.45,1.)*(.020+.06*exp(-y*4.5))*(.8+.35*mu*mu)*uMoonI*mix(.12,1.,smoothstep(-.012,.03,gMd.y));
+  // poświata nocnego nieba (airglow) i horyzont
+  vec3 c=ray+vec3(.0025,.003,.005)+vec3(.004,.0045,.003)*exp(-y*10.);
+  // aureola wokół Księżyca (rozpraszanie Mie)
+  float th=acos(clamp(mu,-1.,1.));
+  float ar=th/max(uMoonAng,.004);
+  c+=gMoonCol*uGlow*(.22*exp(-(max(ar,1.)-1.)*2.2)+.06*exp(-th/.05)+.02*exp(-th/.25));
+  // łuna miasta
+  float ce=cityEnv(rd);
+  c+=vec3(1.,.48,.18)*ce*(.025*exp(-y/.035)+.006*exp(-y/.2))*(1.-gDay)*(.1+.9*uCityL);
+  // ---- światło Słońca w atmosferze (dzień, świt, zmierzch) ----
+  float muS=dot(rd,gSd);
+  vec2 sh2=normalize(gSd.xz+vec2(1e-5)), rh2=normalize(rd.xz+vec2(1e-5));
+  float tow=.5+.5*dot(rh2,sh2);                            // 1 = w stronę Słońca, 0 = przeciwnie
+  // błękit dnia
+  vec3 zen=vec3(.05,.17,.55), hor=vec3(.40,.55,.80);
+  vec3 day=mix(hor,zen,pow(y,.42))*(.85+.3*tow);
+  day+=vec3(1.,.93,.82)*(.35*exp(-acos(clamp(muS,-1.,1.))/.22)+.10*exp(-acos(clamp(muS,-1.,1.))/.8));   // jasność wokół (niewidocznego) Słońca
+  c+=day*gDay*.75;
+  // zmierzch / świt: pomarańczowy pas po stronie Słońca, różowy „pas Wenus” i cień Ziemi po przeciwnej
+  vec3 tw=vec3(1.,.40,.12)*exp(-y/.06)*(.15+.85*pow(tow,3.))
+         +vec3(1.,.62,.38)*.45*exp(-y/.2)*pow(tow,2.)
+         +vec3(.62,.40,.58)*.30*exp(-max(y-.04,0.)/.10)*pow(1.-tow,2.)
+         +vec3(.12,.20,.45)*.40*(1.-.6*y);
+  c+=tw*gTw;
+  return c;
+}
+
+const float CQ[11]=float[11](.86,.6017,.5627,.5337,.5082,.4844,.4607,.4355,.4063,.3668,.14);   // kwantyle szumu chmur
+vec4 clouds(vec3 ro,vec3 rd){
+  if(uClouds<.01||rd.y<.006) return vec4(0.);
+  float hc=gCamY+1800.;
+  float t=(hc-ro.y)/rd.y; if(t<0.) return vec4(0.);
+  vec2 pp=(ro.xz+rd.xz*t);
+  vec2 uv=pp/3200.+vec2(uTime*.0025,uTime*.001);
+  float n=fbm(uv)*.62+fbm(uv*3.7+5.)*.38;
+  // próg skalibrowany na rozkładzie szumu: suwak X% = ok. X% nieba pod chmurami (0 = czysto, 100 = pełne zachmurzenie)
+  float qi=clamp(uClouds,0.,1.)*10.; int k=int(min(qi,9.));
+  float thr=mix(CQ[k],CQ[k+1],qi-float(k));
+  float d=smoothstep(thr-.035,thr+.035,n);
+  float shade=smoothstep(.34,.66,n);              // grubość: gęstsze partie ciemniejsze od spodu – faktura także przy 100%
+  d*=smoothstep(.0,.012,rd.y);
+  float fade=exp(-t/90000.);
+  float mu=dot(rd,gMd);
+  float thin=1.-d;
+  vec3 lc=gMoonCol*(.035+1.1*hg(mu,.72)*(.2+thin))+gSkyAmb*.35;
+  lc+=vec3(1.,.5,.22)*.05*cityEnv(rd)*(1.-gDay)*uCityL;
+  lc+=gSunCol*(.40+1.1*hg(dot(rd,gSd),.6)*(.3+thin));
+  lc+=vec3(1.,.48,.30)*.35*gTw*(.4+.6*pow(.5+.5*dot(normalize(rd.xz+1e-5),normalize(gSd.xz+1e-5)),2.));
+  lc*=mix(1.15,.55,shade);
+  lc=mix(lc,vec3(dot(lc,vec3(.3,.45,.25))),.25+.45*shade);   // grube chmury są szare, nie żółte
+  lc=mix(skyBase(rd)*.95,lc,fade);                // dalekie chmury giną w mgiełce przy horyzoncie, ale nadal zasłaniają niebo
+  float a=d;
+  return vec4(lc*a,a);
+}
+
+// pełne niebo dla kierunku; disk=1 rysuje tarczę
+vec3 sky(vec3 ro,vec3 rd,float disk){
+  vec3 c=skyBase(rd);
+  c+=starsMW(rd)*(1.-.75*smoothstep(.0,.6,uMoonI))*gNight;
+  // planety – punktowe źródła z lekką poświatą, z ekstynkcją przy horyzoncie
+  if(rd.y>-.01){
+    float ext=exp(-.10/(max(rd.y,0.)+.035));
+    for(int i=0;i<7;i++){
+      vec4 P=uPl[i]; if(P.w<=0.) continue;
+      vec3 dv=rd-P.xyz; float d2=dot(dv,dv);
+      if(d2>4e-4) continue;
+      float sz=gPix*1.05;
+      float dd=sqrt(d2), core=exp(-d2/(sz*sz)), halo=exp(-dd/(gPix*2.2))*.05+exp(-dd/(gPix*6.))*.006;
+      float vis=mix(gNight,1.,smoothstep(1.,16.,P.w))*(1.-.92*gDay);   // jasne (Wenus, Jowisz) widać już w zmierzchu
+      c+=uPlC[i]*(P.w*core+min(P.w,9.)*halo)*ext*vis;
+    }
+  }
+  if(disk>.5){ vec4 m=moonDisk(rd); c=mix(c,m.rgb,m.a*(1.-gDay))+m.rgb*m.a*gDay*1.6; }   // w dzień blady, prześwitujący
+  vec4 cl=clouds(ro,rd); c=c*(1.-cl.a)+cl.rgb;
+  return c;
+}
+
+vec3 fogLight(vec3 rd){
+  float mu=dot(rd,gMd);
+  return skyBase(vec3(rd.x,max(rd.y,.02),rd.z))*.75+gMoonCol*hg(mu,.65)*.08+gSunCol*hg(dot(rd,gSd),.6)*.10+vec3(1.,.5,.2)*.012*cityEnv(rd)*(1.-gDay)*(.1+.9*uCityL);
+}
+vec3 aerial(vec3 col,vec3 rd,float t,float dens){
+  float T=exp(-t*dens);
+  return col*T+fogLight(rd)*(1.-T);
+}
+
+// ====================================================== OŚWIETLENIE =======
+float gAO=1.;
+vec3 shade(vec3 alb,vec3 n,float sh){
+  float d=dot(n,gMd);
+  float dif=pow(clamp((d+.18)/1.18,0.,1.),1.6);          // zawinięty Lambert – gładkie przejście w cień
+  float ds=pow(clamp((dot(n,gSd)+.12)/1.12,0.,1.),1.4);
+  float bounce=clamp(-n.y*.5+.5,0.,1.)*.15;              // światło odbite od gruntu
+  float shM=mix(sh,1.,gSunDom), shS=mix(1.,sh,gSunDom);
+  return alb*(gMoonCol*dif*shM+gSunCol*ds*shS+gSkyAmb*((.55+.45*n.y)+bounce)*gAO);
+}
+
+// ============================================================ WODA ========
+vec3 waterN(vec2 p,float fp,out float var){
+  vec2 g=vec2(0.); var=.00015;
+  float wl=11.,ang=.5;
+  float wind=.35+.9*smoothstep(.3,.75,noise(p*.0035+vec2(uTime*.004,0.)));   // łaty wiatru
+  for(int i=0;i<7;i++){
+    vec2 dir=vec2(cos(ang),sin(ang)); float k=6.2832/wl; float w=sqrt(9.81*k);
+    float slope=.038*wind;
+    float ph=dot(dir,p)*k-w*uTime+float(i)*1.7;
+    float vis=smoothstep(wl*.6,wl*.12,fp);
+    g+=dir*slope*cos(ph)*vis;
+    var+=slope*slope*.5*(1.-vis);
+    wl*=.66; ang+=2.39;
+  }
+  return normalize(vec3(-g.x,1.,-g.y));
+}
+
+float ggx(vec3 n,vec3 v,vec3 l,float a2){
+  vec3 h=normalize(v+l); float nh=max(dot(n,h),0.);
+  float d=nh*nh*(a2-1.)+1.; return a2/(PI*d*d)/(4.*max(dot(n,v),.05));
+}
+
+// ============================================== DALEKI BRZEG / HORYZONT ===
+// sylwetka lasu na dalekim brzegu jako funkcja azymutu
+bool farShore(vec3 ro,vec3 rd,float D0,float H0,out vec3 col,out float tHit){
+  float az=atan(rd.x,rd.z);
+  float D=D0*(1.+.5*fbm(vec2(az*1.7,3.)));
+  float hz=length(rd.xz); if(hz<1e-4) return false;
+  float th=(D-dot(ro.xz,rd.xz/hz))/hz;
+  if(th<0.) return false;
+  float y=ro.y+rd.y*th;
+  float hgt=H0*(.25+1.6*pow(fbm(vec2(az*3.+1.,7.)),2.))+11.*noise(vec2(az*D*.06,1.))+5.*noise(vec2(az*D*.25,2.));
+  if(y>hgt||y<-1.) return false;
+  tHit=th;
+  vec3 n=normalize(vec3(-sin(az)*.6,.5,-cos(az)));
+  col=shade(vec3(.022,.028,.022),n,1.);
+  // światła domów na brzegu
+  float cell=floor(az*D/90.); float hh=hash12(vec2(cell,D0));
+  if(hh>.9&&y<6.){
+    float lp=(cell+.5)/(D/90.);
+    float da=abs(az-lp)*D; float dy=abs(y-2.5);
+    float fpx=th*gPix;
+    col+=vec3(1.,.66,.33)*1.4*exp(-(da*da+dy*dy)/(fpx*fpx*1.2+.3))*step(.5,hash12(vec2(cell,3.)));
+  }
+  col=aerial(col,rd,th,.00011);
+  return true;
+}
+
+#if SCENE==2
+// ============================================================ MIASTO ======
+const float CB=42.;   // wielkość kwartału [m]
+float bHeight(vec2 cell,out float kind){
+  vec2 w=(cell+.5)*CB;
+  kind=hash12(cell+11.);
+  if(mod(cell.x,6.)<1.||mod(cell.y,5.)<1.) return 0.;      // szerokie aleje
+  vec2 cc=vec2(-420.,3900.);
+  float r=length((w-cc)*vec2(.8,1.25));
+  float edge=2600.+900.*noise(w*.0008);
+  if(r>edge||w.y<1650.) return 0.;
+  if(noise(w*.004)>.78) return 0.;                          // parki
+  float h=14.+16.*hash12(cell);
+  float tall=exp(-r/650.);
+  if(hash12(cell+3.)<.10+.45*tall) h+=(40.+190.*pow(hash12(cell+5.),2.))*(.25+.75*tall);
+  return h;
+}
+
+bool boxHit(vec3 ro,vec3 rd,vec3 b0,vec3 b1,out float tn,out vec3 n){
+  vec3 inv=1./rd; vec3 t0=(b0-ro)*inv, t1=(b1-ro)*inv;
+  vec3 tmin=min(t0,t1), tmax=max(t0,t1);
+  tn=max(max(tmin.x,tmin.y),tmin.z); float tf=min(min(tmax.x,tmax.y),tmax.z);
+  if(tf<max(tn,0.)) return false;
+  n = (tn==tmin.x)?vec3(-sign(rd.x),0.,0.):(tn==tmin.y)?vec3(0.,-sign(rd.y),0.):vec3(0.,0.,-sign(rd.z));
+  return true;
+}
+
+// trafienie w zabudowę – DDA po kwartałach
+bool cityHit(vec3 ro,vec3 rd,out float tHit,out vec3 nrm,out vec2 cid,out float bh,out float kind){
+  vec3 B0=vec3(-4200.,0.,1600.), B1=vec3(3400.,260.,7200.);
+  float ta; vec3 dn;
+  vec3 inv=1./rd; vec3 t0=(B0-ro)*inv,t1=(B1-ro)*inv;
+  vec3 tmn=min(t0,t1),tmx=max(t0,t1);
+  float tin=max(max(tmn.x,tmn.y),max(tmn.z,0.)), tout=min(min(tmx.x,tmx.y),tmx.z);
+  if(tout<tin) return false;
+  vec3 p=ro+rd*(tin+.01);
+  vec2 cell=floor(p.xz/CB);
+  vec2 st=sign(rd.xz); vec2 rdx=rd.xz;
+  if(abs(rdx.x)<1e-6) rdx.x=1e-6; if(abs(rdx.y)<1e-6) rdx.y=1e-6;
+  vec2 tD=abs(CB/rdx);
+  vec2 tM=((cell+max(st,0.))*CB-ro.xz)/rdx;
+  for(int i=0;i<Q(170,115);i++){
+    float k; float h=bHeight(cell,k);
+    if(h>0.){
+      float m=4.+5.*hash12(cell+9.);
+      vec3 b0=vec3(cell.x*CB+m,0.,cell.y*CB+m), b1=vec3(cell.x*CB+CB-m,h,cell.y*CB+CB-m);
+      float tn; vec3 n;
+      if(boxHit(ro,rd,b0,b1,tn,n)){ tHit=tn; nrm=n; cid=cell; bh=h; kind=k; return true; }
+    }
+    if(tM.x<tM.y){tM.x+=tD.x;cell.x+=st.x;}else{tM.y+=tD.y;cell.y+=st.y;}
+    if(min(tM.x,tM.y)>tout) break;
+  }
+  return false;
+}
+
+vec3 facade(vec3 p,vec3 n,vec2 cell,float bh,float kind,float t){
+  vec3 alb=vec3(.06,.06,.065)*(.6+.8*hash12(cell+1.));
+  if(n.y>.5) return shade(alb*.8,n,1.);
+  float u=(abs(n.x)>.5)?p.z:p.x; float v=p.y;
+  bool office=bh>60.;
+  float fh=office?3.8:3.0, fw=office?2.0:3.2;
+  vec2 g=vec2(u/fw,v/fh); vec2 gi=floor(g); vec2 gf=fract(g);
+  float prob=(office?(.18+.25*kind):(.28+.18*kind))*uCityL;
+  float on=step(hash12(gi+cell*7.1+n.xz*3.),prob);
+  float shape=step(.18,gf.x)*step(gf.x,.82)*step(.25,gf.y)*step(gf.y,.85);
+  float tint=hash12(gi+cell*3.3);
+  vec3 wc=office?mix(vec3(.75,.85,1.),vec3(1.,.9,.7),tint):mix(vec3(1.,.62,.30),vec3(1.,.82,.55),tint);
+  if(tint>.93) wc=vec3(.45,.6,1.);
+  float fp=t*gPix;
+  vec3 near=wc*on*shape;
+  vec3 far=wc*on*.25;
+  vec3 em=mix(near,far,smoothstep(fw*.25,fw*.8,fp))*(v<bh-1.?1.:0.)*.6;
+  vec3 c=shade(alb,n,1.)+vec3(1.,.55,.25)*.012*alb*8.*uCityL;     // odbite światło ulic
+  return c+em*(1.-.85*gDay);
+}
+
+// czerwone światła ostrzegawcze na wieży
+vec3 beacons(vec3 ro,vec3 rd){
+  vec3 c=vec3(0.);
+  vec3 tw=vec3(-380.,0.,3950.);
+  for(int i=0;i<3;i++){
+    float hy=(i==0)?170.:(i==1)?245.:318.;
+    vec3 lp=tw+vec3(0.,hy,0.)-ro; float d=length(lp);
+    float a=length(cross(rd,lp/d));
+    float on=step(.45,fract(uTime*.5+float(i)*.11));
+    c+=vec3(1.,.08,.03)*on*(exp(-pow(a/(gPix*1.1),2.))*3.+exp(-a/(gPix*3.))*.03);
+  }
+  return c;
+}
+bool towerHit(vec3 ro,vec3 rd,out float t,out vec3 n){
+  vec3 tw=vec3(-380.,0.,3950.);
+  vec2 oc=ro.xz-tw.xz; float a=dot(rd.xz,rd.xz), b=dot(oc,rd.xz), c=dot(oc,oc);
+  float best=1e9; bool hit=false;
+  for(int i=0;i<3;i++){
+    float R=(i==0)?9.:(i==1)?3.:1.2; float y0=(i==0)?0.:(i==1)?200.:250.; float y1=(i==0)?200.:(i==1)?250.:325.;
+    float cc=c-R*R; float disc=b*b-a*cc; if(disc<0.) continue;
+    float tt=(-b-sqrt(disc))/a; float y=ro.y+rd.y*tt;
+    if(tt>0.&&y>y0&&y<y1&&tt<best){best=tt;hit=true;n=normalize(vec3(oc+rd.xz*tt,0.).xzy);}
+  }
+  t=best; return hit;
+}
+
+vec3 cityGround(vec3 p,float t){
+  vec2 q=p.xz/CB; vec2 f=fract(q);
+  float street=(mod(floor(q.x),6.)<1.||mod(floor(q.y),5.)<1.)?1.:0.;
+  float edge=min(min(f.x,1.-f.x),min(f.y,1.-f.y))*CB;
+  float lights=max(street*.5,smoothstep(6.,1.,edge));
+  float fp=t*gPix;
+  float lamp=mix(step(.75,fract(p.x/28.))*step(.75,fract(p.z/28.)),.06,smoothstep(2.,10.,fp));
+  return vec3(.008)+gSunCol*.05+vec3(1.,.55,.22)*lights*(.06+lamp*1.2)*(1.-.9*gDay)*uCityL;
+}
+
+// scena miasta dla dowolnego promienia (też odbitego)
+vec3 cityScene(vec3 ro,vec3 rd,float disk,out float tOut){
+  float t; vec3 n; vec2 cid; float bh,kind;
+  bool hb=cityHit(ro,rd,t,n,cid,bh,kind);
+  float tt; vec3 tn; bool ht=towerHit(ro,rd,tt,tn);
+  vec3 c;
+  if(ht&&(!hb||tt<t)){ c=shade(vec3(.12),tn,1.); c=aerial(c,rd,tt,.00007); tOut=tt; }
+  else if(hb){ vec3 p=ro+rd*t; c=facade(p,n,cid,bh,kind,t); c=aerial(c,rd,t,.00007); tOut=t; }
+  else {
+    float tg=rd.y<0.?(ro.y-3.)/-rd.y:-1.;
+    if(tg>0.&&(ro.z+rd.z*tg)>1500.){ vec3 p=ro+rd*tg; c=aerial(cityGround(p,tg),rd,tg,.00007); tOut=tg; }
+    else { c=sky(ro,rd,disk); tOut=1e9; }
+  }
+  return c+beacons(ro,rd)*(1.-.8*gDay);
+}
+
+#else
+vec3 cityScene(vec3 ro,vec3 rd,float disk,out float tOut){tOut=1e9;return vec3(0.);}
+#endif
+#if SCENE==1
+// ============================================================== LAS =======
+float terrainF(vec2 p){
+  float h=36.*fbm(p/700.)-18.;
+  h-=170.*smoothstep(-60.,380.,p.y+.12*abs(p.x))*(1.-smoothstep(1500.,2800.,p.y));   // stok w dół, dolina
+  h+=200.*smoothstep(2200.,6500.,p.y)*(.4+.9*fbm(p/2200.+4.));          // dalekie grzbiety
+  h-=25.*smoothstep(200.,1200.,abs(p.x))*(1.-smoothstep(1400.,2600.,p.y));
+  return h;
+}
+float forestMask(vec2 p){
+  float m=smoothstep(.28,.42,fbm(p/520.+2.));
+  m=max(m,smoothstep(1500.,3000.,p.y));
+  m*=smoothstep(170.,250.,length(p+vec2(0.,20.))+30.*noise(p/25.));
+  return m;
+}
+float canopy(vec2 p,float t){
+  float m=forestMask(p);
+  if(m<.01) return 0.;
+  float far=18.*m+4.*noise(p/7.)+3.*noise(p/2.6);
+  if(t>1100.) return far;
+  float cs=6.5; vec2 c=floor(p/cs); float best=0.;
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+    vec2 cell=c+vec2(i,j); vec2 r=hash22(cell);
+    if(r.x>.9*m) continue;
+    vec2 tp=(cell+.2+.6*r)*cs; vec2 dv=p-tp; float d=length(dv);
+    float hT=(14.+13.*hash12(cell+4.))*(.7+.3*m);
+    float ang=atan(dv.y,dv.x);
+    float rag=1.+.22*sin(ang*7.+r.y*30.)+.12*sin(ang*13.+r.x*20.);
+    float y=hT-d*rag*3.4;
+    float tier=fract((hT-y)/1.7); y-=tier*1.1;                    // piętra gałęzi świerka
+    best=max(best,y);
+  }
+  return mix(best,far,smoothstep(700.,1100.,t));
+}
+float mapF(vec2 p,float t){return terrainF(p)+canopy(p,t);}
+
+#endif
+#if SCENE==3
+// ============================================================== GÓRY ======
+const mat2 MR=mat2(.8,-.6,.6,.8);
+float terrainM(vec2 x,int oct){
+  vec2 p=x*.00022; float a=0.,b=1.; vec2 d=vec2(0.);
+  for(int i=0;i<12;i++){
+    if(i>=oct) break;
+    vec3 n=noised(p); d+=n.yz; a+=b*n.x/(1.+dot(d,d)); b*=.5; p=MR*p*2.;
+  }
+  float far=smoothstep(5000.,17000.,x.y);
+  float h=250.+a*(450.+1900.*far);
+  h+=900.*far*exp(-pow((x.x+3000.)/11000.,2.));        // główny masyw
+  return h;
+}
+
+#endif
+// ======================================================= RAYMARCHING ======
+#if SCENE==1
+float marchF(vec3 ro,vec3 rd,float tmax){
+  float t=.5, lh=0., ly=0.;
+  for(int i=0;i<Q(230,150);i++){
+    vec3 p=ro+rd*t; float h=mapF(p.xz,t);
+    float dh=p.y-h;
+    if(dh<.002*t){ return t-(lh-ly)>0.?t:t; }
+    t+=max(dh*(t<1100.?Q(.3,.42):Q(.55,.75)),Q(.02+t*.0011,.03+t*.0016));
+    if(t>tmax) break;
+  }
+  return -1.;
+}
+#endif
+#if SCENE==3
+float marchM(vec3 ro,vec3 rd,float tmax){
+  float t=20.;
+  for(int i=0;i<Q(160,110);i++){
+    vec3 p=ro+rd*t; float dh=p.y-terrainM(p.xz,9);
+    if(dh<.0015*t) return t;
+    t+=max(Q(.5,.68)*dh,t*Q(.002,.003)); if(t>tmax) break;
+  }
+  return -1.;
+}
+#endif
+#if SCENE==1
+float shadowF(vec3 p){
+  float res=1.,t=1.;
+  for(int i=0;i<24;i++){
+    vec3 q=p+gLd*t; float h=q.y-mapF(q.xz,t+400.);
+    res=min(res,3.*h/t); if(res<-.2) break;
+    t+=clamp(h*.4,.8,45.);
+    if(t>1500.) break;
+  }
+  res=clamp(res,0.,1.); return res*res*(3.-2.*res);
+}
+#endif
+#if SCENE==3
+float shadowM(vec3 p){
+  float res=1.,t=30.;
+  for(int i=0;i<32;i++){
+    vec3 q=p+gLd*t; float h=q.y-terrainM(q.xz,6);
+    res=min(res,4.*h/t); if(res<-.2) break;
+    t+=clamp(h*.5,20.,700.);
+    if(t>25000.) break;
+  }
+  res=clamp(res,0.,1.); return res*res*(3.-2.*res);
+}
+
+#endif
+// mgła przyziemna – całka analityczna gęstości wykładniczej
+vec3 heightFog(vec3 col,vec3 ro,vec3 rd,float t,float base,float H,float dens){
+  float a=dens*exp(-(ro.y-base)/H);
+  float b=rd.y/H;
+  float amt=(abs(b)>1e-5)?a*(1.-exp(-b*t))/b:a*t;
+  float T=exp(-amt);
+  vec3 fl=gMoonCol*(.04+hg(dot(rd,gMd),.6)*.2)+gSunCol*(.05+hg(dot(rd,gSd),.6)*.15)+gSkyAmb*.75;
+  return col*T+fl*(1.-T);
+}
+
+// ============================================================ SCENY =======
+#if SCENE==0||SCENE==2
+vec3 renderWater(vec3 ro,vec3 rd,bool city){
+  if(rd.y>=0.){
+    vec3 c; float th;
+    if(city){ float to; return cityScene(ro,rd,1.,to); }
+    if(farShore(ro,rd,1900.,45.,c,th)) return c;
+    return sky(ro,rd,1.);
+  }
+  float t=-ro.y/rd.y;
+  vec3 p=ro+rd*t;
+  if(city&&p.z>1500.){ float to; return cityScene(ro,rd,1.,to); }
+  vec3 cs; float th;
+  if(!city&&farShore(ro,rd,1900.,45.,cs,th)&&th<t) return cs;
+  float fp=t*gPix/max(sqrt(-rd.y)*1.2,.08);
+  float var; vec3 n=waterN(p.xz,fp,var);
+  vec3 v=-rd;
+  vec3 r=reflect(rd,n); if(r.y<.002) r.y=.002+abs(r.y)*.5; r=normalize(r);
+  float F=.02+.98*pow(1.-max(dot(n,v),0.),5.);
+  vec3 rc;
+  vec3 rp=p+vec3(0.,.05,0.);
+  if(city){ float to; rc=cityScene(rp,r,0.,to); }
+  else { float tr; vec3 sc; if(farShore(rp,r,1900.,45.,sc,tr)) rc=sc; else rc=sky(rp,r,0.); }
+  // odbicie tarczy Księżyca – rozkład GGX (ścieżka księżycowa)
+  float a2=max(2.*var,1e-5)+.00002;
+  float Om=PI*uMoonAng*uMoonAng;
+  vec3 hv=normalize(v+gMd); float Fm=.02+.98*pow(1.-max(dot(hv,v),0.),5.);
+  vec3 spec=gMoonCol*4.*pow(uMoonI,.3)*Om*ggx(n,v,gMd,a2)*Fm;
+  vec4 cl=clouds(rp,gMd); spec*=1.-cl.a;
+  vec3 body=vec3(.0015,.004,.005)*(gMoonCol.g*2.+.2)+gSkyAmb*.03+gSunCol*vec3(.01,.025,.03);
+  vec3 c=body*(1.-F)+rc*F+spec;
+  c=aerial(c,rd,t,city?.00012:.00006);
+  return c;
+}
+
+#endif
+#if SCENE==1
+vec3 renderForest(vec3 ro,vec3 rd){
+  float t=marchF(ro,rd,9000.);
+  if(t<0.) return sky(ro,rd,1.);
+  vec3 p=ro+rd*t;
+  float e=max(.04,t*.0015);
+  float h0=mapF(p.xz,t);
+  vec3 n=normalize(vec3(mapF(p.xz-vec2(e,0.),t)-mapF(p.xz+vec2(e,0.),t),2.*e,mapF(p.xz-vec2(0.,e),t)-mapF(p.xz+vec2(0.,e),t)));
+  float ct=canopy(p.xz,t);
+  float isTree=smoothstep(.3,1.5,ct);
+  vec3 alb=mix(vec3(.20,.22,.24)*(.8+.4*noise(p.xz*.7)),vec3(.020,.032,.026)*(.7+.6*noise(p.xz*1.3)),isTree); // szron / świerki
+  float tg=terrainF(p.xz);
+  gAO=mix(clamp(.45+.55*(p.y-tg)/22.,.3,1.),1.,1.-isTree);               // ciemniej przy pniach
+  gAO*=1.-.45*(1.-isTree)*smoothstep(4.,18.,canopy(p.xz+n.xz*6.,t));      // runo w cieniu koron
+  float sh=(t<1600.)?shadowF(p+n*.3):1.;
+  vec3 c=shade(alb,n,sh);
+  // szron połyskuje
+  if(isTree<.5&&t<200.) c+=gMoonCol*.25*pow(hash12(floor(p.xz*40.)),40.)*max(dot(n,gMd),0.)*sh*(1.-isTree);
+  c=aerial(c,rd,t,.00009);
+  c=heightFog(c,ro,rd,t,-150.,14.,.004);
+  return c;
+}
+
+#endif
+#if SCENE==3
+vec3 renderMountains(vec3 ro,vec3 rd){
+  float t=marchM(ro,rd,60000.);
+  vec3 c;
+  if(t<0.){ c=sky(ro,rd,1.); }
+  else{
+    vec3 p=ro+rd*t; float e=max(1.,t*.0012);
+    vec3 n=normalize(vec3(terrainM(p.xz-vec2(e,0.),10)-terrainM(p.xz+vec2(e,0.),10),2.*e,
+                          terrainM(p.xz-vec2(0.,e),10)-terrainM(p.xz+vec2(0.,e),10)));
+    float nz=fbm(p.xz*.004);
+    float snow=smoothstep(.55,.8,n.y+.25*(nz-.5))*smoothstep(1250.,1650.,p.y+250.*nz);
+    float forest=(1.-smoothstep(1150.,1450.,p.y+150.*nz))*smoothstep(.6,.8,n.y);
+    vec3 rock=vec3(.13,.12,.11)*(.6+.8*fbm(p.xz*.02));
+    vec3 alb=mix(rock,vec3(.025,.035,.028),forest);
+    alb=mix(alb,vec3(.85,.88,.92),snow);
+    float r0=250.;
+    float hav=.25*(terrainM(p.xz+vec2(r0,0.),6)+terrainM(p.xz-vec2(r0,0.),6)+terrainM(p.xz+vec2(0.,r0),6)+terrainM(p.xz-vec2(0.,r0),6));
+    gAO=clamp(.6+(p.y-hav)/350.,.25,1.);                                  // zagłębienia ciemniejsze
+    float sh=shadowM(p+n*2.);
+    c=shade(alb,n,sh);
+    c=aerial(c,rd,t,.000045);
+  }
+  float tt=(t<0.)?60000.:t;
+  c=heightFog(c,ro,rd,tt,650.,120.,.0007);     // morze mgieł w dolinach
+  return c;
+}
+
+#endif
+#if SCENE==4
+vec3 renderSky(vec3 ro,vec3 rd){
+  vec3 c; float th;
+  if(farShore(ro,rd,900.,6.,c,th)) return c;
+  if(rd.y<0.){ float t=-ro.y/rd.y; vec3 p=ro+rd*t;
+    vec3 g=shade(vec3(.10,.11,.09)*(.7+.5*fbm(p.xz*.3)),vec3(0.,1.,0.),1.);
+    return aerial(g,rd,t,.0002); }
+  return sky(ro,rd,1.);
+}
+
+#endif
+// ============================================================== MAIN ======
+vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
+
+void main(){
+  gScene=SCENE; gAO=1.;
+  vec2 p=(gl_FragCoord.xy-.5*uRes)/uRes.y;
+  gPix=1./(uRes.y*FOCAL);
+
+  float pitch=radians(7.6);
+  gCamY=2.5;
+#if SCENE==1
+  gCamY=terrainF(vec2(0.))+1.8; pitch=radians(2.0);
+#endif
+#if SCENE==2
+  gCamY=14.; pitch=radians(6.8);
+#endif
+#if SCENE==3
+  gCamY=max(terrainM(vec2(0.),9)+40.,1150.); pitch=radians(4.0);
+#endif
+#if SCENE==4
+  gCamY=1.7; pitch=radians(11.5);
+#endif
+
+  float mEl=uMoonEl, mAz=uMoonAz;
+  gMd=normalize(vec3(sin(mAz)*cos(mEl),sin(mEl),cos(mAz)*cos(mEl)));
+  float vis=smoothstep(-.012,.03,mEl);      // Księżyc pod horyzontem -> brak światła
+  // ekstynkcja (masa powietrza Kastena-Younga)
+  float elc=max(mEl,.004); float eld=degrees(elc); float am=min(1./(sin(elc)+.50572*pow(eld+6.07995,-1.6364)),22.);
+  vec3 ext=exp(-vec3(.035,.06,.11)*am);
+  gMoonCol=vec3(1.,.97,.92)*ext*.55*uMoonI*vis;
+  gSkyAmb=vec3(.30,.42,.75)*.13*uMoonI*mix(.12,1.,vis)+vec3(.004,.0045,.006);
+  if(gScene==2) gSkyAmb+=vec3(.012,.007,.004)*uCityL;
+  // ---- Słońce ----
+  float sa=uSunAlt;
+  gSd=normalize(vec3(sin(uSunAz)*cos(sa),sin(sa),cos(uSunAz)*cos(sa)));
+  float sac=max(sa,.004); float amS=min(1./(sin(sac)+.50572*pow(degrees(sac)+6.07995,-1.6364)),30.);
+  gSunCol=vec3(1.,.94,.84)*exp(-vec3(.08,.17,.36)*amS)*1.6*smoothstep(-.012,.05,sa);
+  gDay=smoothstep(-.06,.16,sa);                               // -3,5° .. +9°
+  gNight=1.-smoothstep(-.20,-.05,sa);                         // gwiazdy znikają w zmierzchu
+  gTw=exp(clamp(sa,-.45,0.)/.065)*(1.-smoothstep(.03,.25,sa))*.55;   // zorza: jasność spada ~10x na każde 4-5°
+  gSkyAmb+=mix(vec3(.35,.42,.62),vec3(.48,.60,.85),gDay)*.38*gDay+vec3(.30,.24,.34)*.12*gTw;
+  gSunDom=step(0.,sa);
+  gLd=sa>0.?gSd:gMd;
+
+  // drżenie kamery z ręki: płynne, nieregularne kołysanie (suma sinusów o niewspółmiernych częstotliwościach)
+  float T=uTime;
+  float yaw =uShake*.0055*(sin(T*.47+1.3)*.55+sin(T*1.13+.4)*.3+sin(T*2.71+2.2)*.15);
+  float pjit=uShake*.0045*(sin(T*.39+4.1)*.55+sin(T*1.31+.9)*.3+sin(T*3.07+5.3)*.15);
+  float roll=uShake*.0070*(sin(T*.31+2.7)*.6+sin(T*.97+3.3)*.4);
+  pitch=atan(tan(pitch)*1.866/FOCAL);   // horyzont w tym samym miejscu ekranu przy każdej ogniskowej
+  pitch+=pjit;
+  vec2 pr=vec2(p.x*cos(roll)-p.y*sin(roll),p.x*sin(roll)+p.y*cos(roll));
+  vec3 rd=normalize(vec3(pr.x,pr.y,FOCAL));
+  float cy=cos(yaw),sy=sin(yaw); rd=vec3(rd.x*cy+rd.z*sy,rd.y,-rd.x*sy+rd.z*cy);
+  float cp=cos(pitch),sp=sin(pitch);
+  rd=vec3(rd.x,rd.y*cp+rd.z*sp,-rd.y*sp+rd.z*cp);
+  vec3 ro=vec3(0.,gCamY,0.);
+
+  vec3 col;
+#if SCENE==0
+  col=renderWater(ro,rd,false);
+#elif SCENE==1
+  col=renderForest(ro,rd);
+#elif SCENE==2
+  col=renderWater(ro,rd,true);
+#elif SCENE==3
+  col=renderMountains(ro,rd);
+#else
+  col=renderSky(ro,rd);
+#endif
+
+  // ekspozycja + widzenie nocne (przesunięcie Purkinjego) + ACES
+  float exN=1.9*pow(.6/max(uMoonI*vis,.08),.55);        // noc: adaptacja wzroku do fazy
+  col*=uBright*mix(exN,1.05,smoothstep(-.13,.06,sa));     // dzień: zwykła ekspozycja
+  float lum=dot(col,vec3(.2126,.7152,.0722));
+  col=mix(col,lum*vec3(.62,.78,1.05),.35*(1.-smoothstep(.03,.4,lum))*(1.-gDay));
+  col=aces(col);
+  col=pow(col,vec3(1./2.2));
+  // ziarno i winieta
+  vec2 uv=gl_FragCoord.xy/uRes;
+  col*=.82+.18*pow(16.*uv.x*uv.y*(1.-uv.x)*(1.-uv.y),.2);
+  col+=(hash12(gl_FragCoord.xy+fract(uTime*7.1)*100.)-.5)*(1.6/255.);
+  // ziarno filmowe / szum matrycy – silniejsze w ciemnych partiach, zmienne w każdej klatce
+  vec2 gs=gl_FragCoord.xy+vec2(fract(uTime*13.7)*517.,fract(uTime*7.3)*311.);
+  float gn=(hash12(gs)+hash12(gs+19.19)+hash12(gs+47.7)-1.5)/.5;
+  float lumD=dot(col,vec3(.3,.59,.11));
+  col+=gn*uGrain*.055*(.35+.65*(1.-lumD));
+  col+=(vec3(hash12(gs+3.1),hash12(gs+5.7),hash12(gs+9.2))-.5)*uGrain*.018;   // lekki szum barwny
+  col=clamp(col,0.,1.);
+  fragColor=vec4(col,1.);
+}
+
+</script>
+<script>
+"use strict";
+// miejsce obserwacji: domyślnie Koszalin; zmiana w panelu zapisuje je i przeładowuje stronę (wszystko liczy się od nowa)
+const LOC=(()=>{ try{ const l=JSON.parse(localStorage.getItem("ksz3d_loc")); if(l&&isFinite(l.lat)&&isFinite(l.lon)) return l; }catch(e){} return {name:"Koszalin",lat:54.19,lon:16.17,tz:"Europe/Warsaw"}; })();
+const LAT=LOC.lat, LNG=LOC.lon, rad=Math.PI/180;
+const LOWQ=/[?&](tv|dream)=1/.test(location.search)||/[?&]lowq=1/.test(location.search);   // Android TV, wygaszacz
+const DEVTZ=(()=>{ try{ return Intl.DateTimeFormat().resolvedOptions().timeZone; }catch(e){ return ""; } })();
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,"0");
+const store={get(k,d){try{const v=localStorage.getItem("ksz3d_"+k);return v===null?d:JSON.parse(v);}catch(e){return d;}},
+             set(k,v){try{localStorage.setItem("ksz3d_"+k,JSON.stringify(v));}catch(e){}}};
+const S={scene:store.get("scene",0),bright:store.get("bright",100),glow:store.get("glow",100),size:store.get("size",100),
+         clouds:store.get("clouds",30),cloudAuto:store.get("cloudAuto",true),shake:store.get("shake",20),city:store.get("city",40),labels:store.get("labels",true),daymode:store.get("daymode",true),dso:store.get("dso",true),dsoN:store.get("dsoN",12),grain:store.get("grain",25),quality:store.get("quality",LOWQ?3:0)};
+const m=/scene=(\d)/.exec(location.search); if(m) S.scene=+m[1];
+const mt=/[?&]t=([^&]+)/.exec(location.search); const TBASE=mt?Date.parse(decodeURIComponent(mt[1]))-Date.now():0; let TOFF=TBASE;
+const now=()=>new Date(Date.now()+TOFF);
+
+// ---------------- Efemerydy (lokalnie) ----------------
+const ecl=rad*23.4397;
+const RA=(l,b)=>Math.atan2(Math.sin(l)*Math.cos(ecl)-Math.tan(b)*Math.sin(ecl),Math.cos(l));
+const DEC=(l,b)=>Math.asin(Math.sin(b)*Math.cos(ecl)+Math.cos(b)*Math.sin(ecl)*Math.sin(l));
+function astro(date){
+  const d=date.valueOf()/864e5-10957.5;
+  const M=rad*(357.5291+0.98560028*d);
+  const Ls=M+rad*(1.9148*Math.sin(M)+0.02*Math.sin(2*M)+0.0003*Math.sin(3*M))+rad*102.9372+Math.PI;
+  const sd=DEC(Ls,0), sr=RA(Ls,0);
+  const L=rad*(218.316+13.176396*d), Mm=rad*(134.963+13.064993*d), F=rad*(93.272+13.229350*d);
+  const l=L+rad*6.289*Math.sin(Mm), b=rad*5.128*Math.sin(F), dist=385001-20905*Math.cos(Mm);
+  const mr=RA(l,b), md=DEC(l,b);
+  const phi=Math.acos(Math.sin(sd)*Math.sin(md)+Math.cos(sd)*Math.cos(md)*Math.cos(sr-mr));
+  const inc=Math.atan2(149598000*Math.sin(phi),dist-149598000*Math.cos(phi));
+  const chi=Math.atan2(Math.cos(sd)*Math.sin(sr-mr),Math.sin(sd)*Math.cos(md)-Math.cos(sd)*Math.sin(md)*Math.cos(sr-mr));
+  const lst=rad*(280.16+360.9856235*d)+rad*LNG, pl=rad*LAT, H=lst-mr;
+  const alt=Math.asin(Math.sin(pl)*Math.sin(md)+Math.cos(pl)*Math.cos(md)*Math.cos(H));
+  const az=Math.atan2(Math.sin(H),Math.cos(H)*Math.sin(pl)-Math.tan(md)*Math.cos(pl))+Math.PI;
+  const q=Math.atan2(Math.sin(H),Math.tan(pl)*Math.cos(md)-Math.sin(md)*Math.cos(H));
+  const Hs=lst-sr, sunAlt=Math.asin(Math.sin(pl)*Math.sin(sd)+Math.cos(pl)*Math.cos(sd)*Math.cos(Hs));
+  const sunAz=Math.atan2(Math.sin(Hs),Math.cos(Hs)*Math.sin(pl)-Math.tan(sd)*Math.cos(pl))+Math.PI;
+  return {sunAlt,sunAz,inc,chi,q,alt,az,lst:((lst%(2*Math.PI))+2*Math.PI)%(2*Math.PI),phase:0.5+0.5*inc*(chi<0?-1:1)/Math.PI};
+}
+function phaseNamePL(p){
+  if(p<0.025||p>0.975)return"Nów"; if(p<0.225)return"Przybywający sierp"; if(p<0.275)return"Pierwsza kwadra";
+  if(p<0.475)return"Przybywający garb"; if(p<0.525)return"Pełnia"; if(p<0.725)return"Ubywający garb";
+  if(p<0.775)return"Ostatnia kwadra"; return"Ubywający sierp";
+}
+const EN2PL={"new moon":"Nów","waxing crescent":"Przybywający sierp","first quarter":"Pierwsza kwadra","waxing gibbous":"Przybywający garb",
+ "full moon":"Pełnia","waning gibbous":"Ubywający garb","last quarter":"Ostatnia kwadra","third quarter":"Ostatnia kwadra","waning crescent":"Ubywający sierp"};
+const AZN=["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+const azName=a=>AZN[Math.round(((a/rad)%360+360)%360/22.5)%16];
+
+// ---------------- Serwery ----------------
+let server=null;
+function getJSON(url,ms){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);
+  return fetch(url,{signal:c.signal,cache:"no-store"}).then(r=>{if(!r.ok)throw 0;return r.json();}).finally(()=>clearTimeout(t));}
+async function fromUSNO(){
+  const n=new Date(), tz=-n.getTimezoneOffset()/60;
+  const j=await getJSON(`https://aa.usno.navy.mil/api/rstt/oneday?date=${n.getFullYear()}-${pad(n.getMonth()+1)}-${pad(n.getDate())}&coords=${LAT},${LNG}&tz=${tz}&dst=false`,9000);
+  const dd=j.properties.data, f=parseFloat(dd.fracillum)/100; if(isNaN(f)) throw 0;
+  let rise=null,set=null; (dd.moondata||[]).forEach(o=>{if(/rise/i.test(o.phen))rise=o.time;if(/set/i.test(o.phen))set=o.time;});
+  return {fraction:f,name:EN2PL[(dd.curphase||"").toLowerCase()]||dd.curphase,rise,set,src:"USNO (aa.usno.navy.mil)"};
+}
+async function fromWttr(){
+  const j=await getJSON("https://wttr.in/"+LAT.toFixed(2)+","+LNG.toFixed(2)+"?format=j1",9000), a=j.weather[0].astronomy[0];
+  const f=parseFloat(a.moon_illumination)/100; if(isNaN(f)) throw 0;
+  const t24=t=>{const m=/(\d+):(\d+)\s*(AM|PM)/i.exec(t||"");if(!m)return null;let h=+m[1]%12;if(/PM/i.test(m[3]))h+=12;return pad(h)+":"+m[2];};
+  return {fraction:f,name:EN2PL[(a.moon_phase||"").toLowerCase()]||a.moon_phase,rise:t24(a.moonrise),set:t24(a.moonset),src:"wttr.in"};
+}
+async function refreshServer(){
+  for(const fn of [fromUSNO,fromWttr]){ try{ server=await fn(); updateGeo(); updateInfo(); return; }catch(e){} }
+  server=null; updateGeo(); updateInfo();
+}
+
+// ---------------- WebGL2 ----------------
+const cv=$("c");
+const gl=cv.getContext("webgl2",{antialias:false,alpha:false,powerPreference:"high-performance"});
+function fail(msg){const e=$("err");e.style.display="flex";e.innerHTML=msg;throw new Error(msg);}
+if(!gl) fail("Ta przeglądarka nie obsługuje WebGL2.<br>Użyj aktualnego Chrome, Edge lub Firefoksa z włączoną akceleracją sprzętową.");
+function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);
+  if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)) fail("Błąd shadera:<pre style='text-align:left;font-size:12px'>"+gl.getShaderInfoLog(o)+"</pre>");return o;}
+const VS=sh(gl.VERTEX_SHADER,"#version 300 es\nlayout(location=0) in vec2 a;void main(){gl_Position=vec4(a,0.,1.);}");
+const FS_SRC=$("fs-src").textContent;
+const UN=["uRes","uTime","uL","uRot","uIllum","uMoonI","uMoonAng","uBright","uGlow","uClouds","uScene","uLST","uLat","uCamAz","uHasTex","uTexC","uTexH","uMoonEl","uMoonAz","uShake","uGrain","uCityL","uFocal","uSunAlt","uSunAz","uPl","uPlC"];
+const PROGS={}; let U={};
+function useScene(n){                       // każdy krajobraz = osobny, mały shader (kompilowany przy pierwszym użyciu)
+  if(!PROGS[n]){
+    const pr=gl.createProgram();
+    gl.attachShader(pr,VS);
+    gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,"#version 300 es\n#define SCENE "+n+"\n"+(LOWQ?"#define LOWQ 1\n":"")+FS_SRC));
+    gl.linkProgram(pr);
+    if(!gl.getProgramParameter(pr,gl.LINK_STATUS)) fail("Błąd łączenia shadera: "+gl.getProgramInfoLog(pr));
+    const u={}; UN.forEach(k=>u[k]=gl.getUniformLocation(pr,k));
+    PROGS[n]={pr,u};
+  }
+  gl.useProgram(PROGS[n].pr); U=PROGS[n].u;
+}
+gl.bindVertexArray(gl.createVertexArray());
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+try{const dbg=gl.getExtension("WEBGL_debug_renderer_info");$("gpuinfo").textContent="GPU: "+(dbg?gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER));}catch(e){}
+
+cv.addEventListener("webglcontextlost",e=>{e.preventDefault();lostCtx=true;scale=0.35;});
+cv.addEventListener("webglcontextrestored",()=>location.reload());
+let lostCtx=false;
+// tekstury Księżyca (NASA LRO / LOLA); bez CORS -> powierzchnia proceduralna
+function makeTex(unit){const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([128,128,128,255]));return t;}
+const texC=makeTex(0), texH=makeTex(1);
+let hasTex=0, texSrc="";
+function loadImg(url){return new Promise((ok,no)=>{const i=new Image();i.crossOrigin="anonymous";i.onload=()=>ok(i);i.onerror=no;i.src=url;});}
+function upload(t,unit,img){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);}
+async function loadMoonTextures(){
+  const bases=(location.protocol==="file:"?[]:["./"]).concat(["https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/"]);   // najpierw obok pliku, potem NASA
+  for(const b of bases){
+    try{
+      const [c,h]=await Promise.all([loadImg(b+"lroc_color_2k.jpg"),loadImg(b+"ldem_3_8bit.jpg")]);
+      upload(texC,0,c); upload(texH,1,h); hasTex=1; texSrc=" · powierzchnia: NASA LRO"; updateInfo(); return;
+    }catch(e){}
+  }
+}
+
+// ---------------- Trasa Księżyca nad Polską ----------------
+// szuka wschodu i zachodu wokół bieżącej chwili; zwraca położenie na łuku
+const altAt=ms=>astro(new Date(ms)).alt;
+function crossing(a,b,up){ for(let i=0;i<30;i++){const c=(a+b)/2;const v=altAt(c)>0;if(v===up)b=c;else a=c;} return b; }
+let TR={visible:false,frac:0,altMax:1,rise:null,set:null,next:null};
+function updateTrack(){
+  const n=now().valueOf(), step=6*60000;
+  let rise=null,set=null,next=null;
+  const above=altAt(n)>0;
+  if(above){
+    for(let t=n;t>n-30*3600e3;t-=step){ if(altAt(t-step)<=0){rise=crossing(t-step,t,true);break;} }
+    for(let t=n;t<n+30*3600e3;t+=step){ if(altAt(t+step)<=0){set=crossing(t,t+step,false);break;} }
+  }else{
+    for(let t=n;t<n+40*3600e3;t+=step){ if(altAt(t+step)>0){next=crossing(t,t+step,true);break;} }
+  }
+  let altMax=0.0001;
+  if(rise&&set){ for(let t=rise;t<=set;t+=step) altMax=Math.max(altMax,altAt(t)); }
+  TR={visible:above&&rise&&set,frac:(rise&&set)?(n-rise)/(set-rise):0,altMax,rise,set,next};
+}
+// wschód / zachód Słońca (-0,833°) dla dnia wyświetlanej chwili
+let SUN={rise:null,set:null};
+const sunAltAt=ms=>astro(new Date(ms)).sunAlt+0.01454;
+function updateSun(){
+  const d=now(); const m0=new Date(d.getFullYear(),d.getMonth(),d.getDate()).valueOf(), step=10*60000;
+  let rise=null,set=null;
+  for(let t=m0;t<m0+24*3600e3;t+=step){
+    const a=sunAltAt(t)>0, b=sunAltAt(t+step)>0;
+    if(!a&&b&&!rise){let lo=t,hi=t+step;for(let i=0;i<25;i++){const c=(lo+hi)/2;if(sunAltAt(c)>0)hi=c;else lo=c;}rise=hi;}
+    if(a&&!b&&!set){let lo=t,hi=t+step;for(let i=0;i<25;i++){const c=(lo+hi)/2;if(sunAltAt(c)>0)lo=c;else hi=c;}set=lo;}
+  }
+  SUN={rise,set};
+}
+function dayPart(a){ a/=rad;
+  if(a>6) return "dzień"; if(a>-0.833) return "Słońce nisko nad horyzontem"; if(a>-6) return "zmierzch cywilny";
+  if(a>-12) return "zmierzch żeglarski"; if(a>-18) return "zmierzch astronomiczny"; return "noc"; }
+// ---------------- Planety (elementy orbitalne NASA JPL, 1800–2050) ----------------
+const PLEL={ // a, e, I, L, ϖ, Ω  |  zmiany na stulecie
+ Merkury:[[0.38709927,0.20563593,7.00497902,252.25032350,77.45779628,48.33076593],[0.00000037,0.00001906,-0.00594749,149472.67411175,0.16047689,-0.12534081]],
+ Wenus:[[0.72333566,0.00677672,3.39467605,181.97909950,131.60246718,76.67984255],[0.00000390,-0.00004107,-0.00078890,58517.81538729,0.00268329,-0.27769418]],
+ Ziemia:[[1.00000261,0.01671123,-0.00001531,100.46457166,102.93768193,0],[0.00000562,-0.00004392,-0.01294668,35999.37244981,0.32327364,0]],
+ Mars:[[1.52371034,0.09339410,1.84969142,-4.55343205,-23.94362959,49.55953891],[0.00001847,0.00007882,-0.00813131,19140.30268499,0.44441088,-0.29257343]],
+ Jowisz:[[5.20288700,0.04838624,1.30439695,34.39644051,14.72847983,100.47390909],[-0.00011607,-0.00013253,-0.00183714,3034.74612775,0.21252668,0.20469106]],
+ Saturn:[[9.53667594,0.05386179,2.48599187,49.95424423,92.59887831,113.66242448],[-0.00125060,-0.00050991,0.00193609,1222.49362201,-0.41897216,-0.28867794]],
+ Uran:[[19.18916464,0.04725744,0.77263783,313.23810451,170.95427630,74.01692503],[-0.00196176,-0.00004397,-0.00242939,428.48202785,0.40805281,0.04240589]],
+ Neptun:[[30.06992276,0.00859048,1.77004347,-55.12002969,44.96476227,131.78422574],[0.00026291,0.00005105,0.00035372,218.45945325,-0.32241464,-0.00508664]]};
+const PLINFO=[ // nazwa, kolor, jasność absolutna i współczynniki fazy (mag)
+ ["Merkury",[1,.9,.82],i=>-0.42+0.038*i-0.000273*i*i+0.000002*i*i*i],
+ ["Wenus",[1,.97,.88],i=>-4.40+0.0009*i+0.000239*i*i-0.00000065*i*i*i],
+ ["Mars",[1,.62,.42],i=>-1.52+0.016*i],
+ ["Jowisz",[1,.93,.82],i=>-9.40+0.005*i],
+ ["Saturn",[1,.9,.68],i=>-8.88+0.044*i],
+ ["Uran",[.75,.92,1],i=>-7.19],
+ ["Neptun",[.6,.75,1],i=>-6.87]];
+function helio(n,T){
+  const [b,r]=PLEL[n]; const v=b.map((x,k)=>x+r[k]*T);
+  const a=v[0],e=v[1],I=v[2]*rad,O=v[5]*rad,w=(v[4]-v[5])*rad;
+  let M=(((v[3]-v[4])%360+540)%360-180)*rad, E=M+e*Math.sin(M);
+  for(let k=0;k<8;k++) E-=(E-e*Math.sin(E)-M)/(1-e*Math.cos(E));
+  const xp=a*(Math.cos(E)-e), yp=a*Math.sqrt(1-e*e)*Math.sin(E);
+  const cw=Math.cos(w),sw=Math.sin(w),cO=Math.cos(O),sO=Math.sin(O),cI=Math.cos(I),sI=Math.sin(I);
+  return [(cw*cO-sw*sO*cI)*xp+(-sw*cO-cw*sO*cI)*yp,(cw*sO+sw*cO*cI)*xp+(-sw*sO+cw*cO*cI)*yp,sw*sI*xp+cw*sI*yp];
+}
+let PLANETS=[];
+function updatePlanets(){
+  const d=now(), T=(d.valueOf()/864e5-10957.5)/36525, st=astro(d);
+  const E=helio("Ziemia",T), eps=23.43928*rad, pl=LAT*rad;
+  PLANETS=PLINFO.map(([n,col,magf])=>{
+    const P=helio(n,T), g=[P[0]-E[0],P[1]-E[1],P[2]-E[2]];
+    const x=g[0], y=g[1]*Math.cos(eps)-g[2]*Math.sin(eps), z=g[1]*Math.sin(eps)+g[2]*Math.cos(eps);
+    const D=Math.hypot(x,y,z), r=Math.hypot(...P), R=Math.hypot(...E);
+    const ra=Math.atan2(y,x), dec=Math.asin(z/D), H=st.lst-ra;
+    const alt=Math.asin(Math.sin(pl)*Math.sin(dec)+Math.cos(pl)*Math.cos(dec)*Math.cos(H));
+    const az=Math.atan2(Math.sin(H),Math.cos(H)*Math.sin(pl)-Math.tan(dec)*Math.cos(pl))+Math.PI;
+    const ph=Math.acos(Math.max(-1,Math.min(1,(r*r+D*D-R*R)/(2*r*D))))/rad;
+    const mag=magf(ph)+5*Math.log10(r*D);
+    const ms=mapSky(alt,az), rel=ms.az, ea=ms.el;
+    return {n,col,alt,az,mag,inRange:ms.inRange,dir:[Math.sin(rel)*Math.cos(ea),Math.sin(ea),Math.cos(rel)*Math.cos(ea)],
+            flux:Math.min(9,2.2*Math.pow(10,-0.4*(mag+1)))};
+  });
+}
+// rzutowanie kierunku na ekran (ta sama kamera i drżenie co w shaderze)
+function project(dv,tsec){
+  const sk=S.shake/100, T=tsec;
+  const yaw =sk*.0055*(Math.sin(T*.47+1.3)*.55+Math.sin(T*1.13+.4)*.3+Math.sin(T*2.71+2.2)*.15);
+  const pj  =sk*.0045*(Math.sin(T*.39+4.1)*.55+Math.sin(T*1.31+.9)*.3+Math.sin(T*3.07+5.3)*.15);
+  const roll=sk*.0070*(Math.sin(T*.31+2.7)*.6+Math.sin(T*.97+3.3)*.4);
+  const pitch=PITCHEFF()+pj, cp=Math.cos(pitch), sp=Math.sin(pitch);
+  let x=dv[0], y=dv[1]*cp-dv[2]*sp, z=dv[1]*sp+dv[2]*cp;              // odwrotność pochylenia
+  const cy=Math.cos(yaw), sy=Math.sin(yaw); const x2=x*cy-z*sy, z2=x*sy+z*cy; x=x2; z=z2;   // odwrotność odchylenia
+  if(z<=0.01) return null;
+  const f=FOC(), px=x*f/z, py=y*f/z;
+  const cr=Math.cos(-roll), sr=Math.sin(-roll);
+  return [px*cr-py*sr, px*sr+py*cr];
+}
+const plDivs={};
+function updateLabels(tsec){
+  const box=$("plabels"), W=innerWidth, H=innerHeight;
+  const dayVis=1-Math.min(1,Math.max(0,(effSun(astro(now()))/rad+8)/10));     // w dzień planet nie widać – etykieta słabsza
+  for(const P of PLANETS){
+    let el=plDivs[P.n];
+    if(!el){ el=document.createElement("div"); el.className="plab"; el.innerHTML='<div class="ring"></div><div class="tx"></div>'; box.appendChild(el); plDivs[P.n]=el; }
+    if(!S.labels||P.alt<0){ el.style.opacity=0; continue; }
+    const q=project(P.dir,tsec);
+    let sx=q?W/2+q[0]*H:-1, sy=q?H/2-q[1]*H:-1;
+    const inView=P.inRange&&q&&sx>8&&sx<W-8&&sy>8&&sy<H-8;
+    const magTxt=(P.mag<0?"−":"")+Math.abs(P.mag).toFixed(1).replace(".",",");
+    if(inView){
+      el.classList.remove("edge");
+      el.querySelector(".tx").innerHTML=P.n+"<small>"+magTxt+" mag</small>";
+    }else{
+      el.classList.add("edge");
+      const left=((P.az-Math.PI+3*Math.PI)%(2*Math.PI)-Math.PI)<0;           // na wschód od kadru = lewa krawędź
+      sx=left?10:W-10; sy=Math.min(H-150,Math.max(150,q?sy:H*0.45));
+      el.querySelector(".tx").innerHTML=(left?"◀ ":"")+P.n+" <small>"+Math.round(P.alt/rad)+"° · "+azName(P.az)+"</small>"+(left?"":" ▶");
+      if(!left){ const w=el.querySelector(".tx").offsetWidth; sx=W-14-w; }
+    }
+    el.style.opacity=(inView?0.9:0.7)*Math.max(0.6,dayVis);
+    el._x=sx; el._y=sy; el._edge=!inView;
+  }
+  // rozsuwanie nachodzących na siebie etykiet
+  const vis=PLANETS.map(P=>plDivs[P.n]).filter(e=>e&&+e.style.opacity>0).sort((a,b)=>a._y-b._y);
+  for(let i=0;i<vis.length;i++){
+    const A=vis[i]; A._ty=0;
+    for(let j=0;j<i;j++){ const B=vis[j];
+      if(Math.abs((A._x)-(B._x))<150 && Math.abs((A._y+A._ty)-(B._y+B._ty))<20) A._ty=(B._y+B._ty)-A._y+20; }
+  }
+  for(const e of vis){ e.style.transform=`translate(${e._x}px,${e._y}px)`; e.querySelector(".tx").style.marginTop=(e._ty||0)+"px"; }
+}
+// ---------------- Cele foto dla DWARF mini: katalog (J2000) ----------------
+// [id, nazwa PL, typ, RA [h], Dec [°], jasność [mag], rozmiar [′], odległość [lata św.], opis]
+const DSO=[
+["M1","Mgławica Krab","SNR",5.575,22.01,8.4,6,6500,"Pozostałość supernowej z 1054 r., z pulsarem w środku."],
+["M2","Gromada M2","GC",21.558,-0.82,6.5,16,33000,"Zwarta gromada kulista ok. 150 tys. gwiazd w Wodniku."],
+["M3","Gromada M3","GC",13.703,28.38,6.2,18,33900,"Jedna z najjaśniejszych gromad kulistych, bogata w gwiazdy zmienne."],
+["M5","Gromada M5","GC",15.310,2.08,5.7,23,24500,"Stara gromada kulista w Wężu, wiek ok. 13 mld lat."],
+["M8","Mgławica Laguna","EN",18.063,-24.38,6.0,90,4100,"Wielka czerwona mgławica z ciemnym pasem pyłu; nisko nad Polską."],
+["M11","Dzika Kaczka","OC",18.851,-6.27,5.8,14,6200,"Bardzo gęsta gromada otwarta w kształcie klucza kaczek."],
+["M13","Wielka Gromada w Herkulesie","GC",16.695,36.46,5.8,20,22200,"Najpiękniejsza gromada kulista północnego nieba."],
+["M15","Gromada M15","GC",21.500,12.17,6.2,18,33600,"Bardzo gęste jądro, prawdopodobnie z czarną dziurą."],
+["M16","Mgławica Orzeł","EN",18.313,-13.78,6.0,35,7000,"Słynne „Filary Stworzenia” z Hubble’a."],
+["M17","Mgławica Omega","EN",18.346,-16.18,6.0,46,5500,"Jasna mgławica w kształcie łabędzia, świetna w Hα."],
+["M20","Mgławica Trójlistna","EN",18.045,-23.03,6.3,28,5200,"Czerwono-niebieska mgławica przecięta pasami pyłu."],
+["M22","Gromada M22","GC",18.607,-23.90,5.1,32,10600,"Jedna z najbliższych gromad kulistych, nisko na południu."],
+["M27","Mgławica Hantle","PN",19.993,22.72,7.4,8,1360,"Najjaśniejsza mgławica planetarna – idealna na start."],
+["M31","Galaktyka Andromedy","G",0.712,41.27,3.4,190,2500000,"Najbliższa duża galaktyka; większa niż kadr – tryb mozaiki."],
+["M33","Galaktyka Trójkąta","G",1.564,30.66,5.7,70,2730000,"Duża spiralna galaktyka o niskiej jasności powierzchniowej."],
+["M35","Gromada M35","OC",6.148,24.33,5.3,28,2800,"Jasna gromada w Bliźniętach, obok mała NGC 2158."],
+["M36","Gromada M36","OC",5.603,34.14,6.3,12,4100,"Młoda gromada otwarta w Woźnicy."],
+["M37","Gromada M37","OC",5.873,32.55,6.2,24,4500,"Najbogatsza gromada w Woźnicy, z pomarańczową gwiazdą w środku."],
+["M38","Gromada M38","OC",5.478,35.85,7.4,21,4200,"Gromada w kształcie krzyża; w kadrze także NGC 1907."],
+["M39","Gromada M39","OC",21.537,48.43,4.6,32,1000,"Luźna, bliska gromada w Łabędziu."],
+["M42","Wielka Mgławica Oriona","EN",5.588,-5.39,4.0,85,1344,"Najjaśniejsza mgławica nieba – efekt już po kilku minutach."],
+["M44","Żłóbek (Ul)","OC",8.670,19.67,3.7,95,577,"Bliska, rozległa gromada w Raku – wypełnia cały kadr."],
+["M45","Plejady","OC",3.783,24.12,1.6,110,444,"Siedem Sióstr w niebieskiej mgle refleksyjnej."],
+["M46","Gromada M46","OC",7.697,-14.82,6.1,27,5000,"Bogata gromada z mgławicą planetarną NGC 2438 w środku."],
+["M51","Galaktyka Wir","G",13.498,47.20,8.4,11,23000000,"Klasyczna spirala oddziałująca z towarzyszką NGC 5195."],
+["M53","Gromada M53","GC",13.215,18.17,7.6,13,58000,"Daleka gromada kulista w Warkoczu Bereniki."],
+["M57","Mgławica Pierścień","PN",18.893,33.03,8.8,1.4,2570,"Mały kolorowy pierścień – w Dwarfie bardzo mały."],
+["M63","Galaktyka Słonecznik","G",13.264,42.03,8.6,12,29000000,"Spirala o kłaczkowatych ramionach."],
+["M64","Galaktyka Czarne Oko","G",12.945,21.68,8.5,10,17000000,"Galaktyka z ciemnym pasem pyłu przy jądrze."],
+["M65","Tryplet Lwa","G",11.317,13.30,9.0,40,35000000,"M65, M66 i NGC 3628 razem w jednym kadrze."],
+["M67","Gromada M67","OC",8.857,11.80,6.1,30,2700,"Jedna z najstarszych gromad otwartych (ok. 4 mld lat)."],
+["M74","Galaktyka Fantom","G",1.611,15.78,9.4,10,32000000,"Spirala widziana od czoła, słaba – wymaga długiej ekspozycji."],
+["M76","Mała Hantla","PN",1.705,51.58,10.1,2.7,2500,"Słaba, mała mgławica planetarna w Perseuszu."],
+["M78","Mgławica M78","RN",5.778,0.05,8.3,8,1350,"Najjaśniejsza mgławica refleksyjna, w kompleksie Oriona."],
+["M81","M81 i M82 (Bode i Cygaro)","G",9.928,69.38,6.9,60,11800000,"Para galaktyk w jednym kadrze: spirala i „cygaro”."],
+["M92","Gromada M92","GC",17.285,43.14,6.4,14,26700,"Jasna, zaniedbywana sąsiadka M13."],
+["M97","Mgławica Sowa","PN",11.248,55.02,9.9,3.4,2030,"Mgławica planetarna z „oczami”, obok galaktyka M108."],
+["M101","Galaktyka Wiatraczek","G",14.053,54.35,7.9,29,21000000,"Ogromna spirala widziana od czoła."],
+["M103","Gromada M103","OC",1.555,60.66,7.4,6,10000,"Mała gromada w Kasjopei w kształcie trójkąta."],
+["M104","Galaktyka Sombrero","G",12.666,-11.62,8.0,9,31000000,"Galaktyka z wyraźnym pasem pyłu, widziana z boku."],
+["M106","Galaktyka M106","G",12.316,47.30,8.4,19,23700000,"Spirala z aktywnym jądrem w Psach Gończych."],
+["M109","Galaktyka M109","G",11.960,53.37,9.8,7,83000000,"Spirala z poprzeczką obok gwiazdy Phecda."],
+["NGC869","Podwójna Gromada","OC",2.333,57.14,3.7,60,7500,"h i χ Persei – dwie jasne gromady obok siebie, idealny kadr."],
+["NGC7000","Mgławica Ameryka Płn.","EN",20.983,44.33,4.0,120,2590,"Kształt kontynentu w Hα; większa niż kadr – mozaika."],
+["IC5070","Mgławica Pelikan","EN",20.843,44.35,8.0,60,1800,"Sąsiadka Ameryki Płn. z dramatycznym frontem jonizacji."],
+["NGC6992","Welon Wschodni","SNR",20.943,31.72,7.0,60,2400,"Włókna Pętli Łabędzia – najlepsza z filtrem."],
+["NGC6960","Welon Zachodni (Miotła Wiedźmy)","SNR",20.758,30.71,7.0,70,2400,"Delikatne włókna wzdłuż gwiazdy 52 Cygni."],
+["IC1805","Mgławica Serce","EN",2.545,61.45,6.5,60,7500,"Duża czerwona mgławica w Kasjopei."],
+["IC1848","Mgławica Dusza","EN",2.856,60.43,6.5,60,7500,"Siostra Serca, z gromadami w środku."],
+["NGC1499","Mgławica Kalifornia","EN",4.050,36.42,6.0,145,1000,"Długa czerwona mgławica w Perseuszu – mozaika."],
+["NGC2237","Mgławica Rozeta","EN",6.533,4.95,9.0,80,5200,"Okrągła czerwona róża z gromadą NGC 2244 w środku."],
+["NGC2264","Choinka i Stożek","OC",6.685,9.89,3.9,40,2500,"Gromada w kształcie choinki z mgławicą Stożek."],
+["IC405","Płonąca Gwiazda","EN",5.270,34.27,6.0,37,1500,"Mgławica wokół uciekającej gwiazdy AE Aurigae."],
+["IC410","Mgławica Kijanki","EN",5.377,33.40,7.5,40,12000,"Mgławica z „kijankami” – świeci w Hα, obok IC 405."],
+["IC434","Koński Łeb i Płomień","EN",5.690,-2.15,7.0,60,1375,"Ciemny koński łeb i mgławica Płomień w jednym kadrze."],
+["IC1396","Trąba Słonia","EN",21.610,57.50,3.5,170,2400,"Ogromna mgławica w Cefeuszu z pyłową „trąbą”."],
+["NGC281","Mgławica Pac-Man","EN",0.881,56.62,7.4,35,9500,"Mgławica przypominająca Pac-Mana, w Kasjopei."],
+["NGC7635","Mgławica Bańka","EN",23.345,61.20,10.0,15,7100,"Bańka wydmuchana wiatrem masywnej gwiazdy; obok M52."],
+["NGC7023","Mgławica Irys","RN",21.027,68.17,6.8,18,1300,"Niebieska mgławica refleksyjna otoczona pyłem."],
+["IC5146","Mgławica Kokon","EN",21.892,47.27,7.2,12,4000,"Mała różowa mgławica na końcu ciemnego pasa pyłu."],
+["NGC6888","Mgławica Półksiężyc","EN",20.203,38.35,7.4,18,5000,"Bąbel wokół gwiazdy Wolfa-Rayeta w Łabędziu."],
+["IC1318","Mgławica Sadr","EN",20.370,40.26,6.0,100,5000,"Rozległe obłoki Hα wokół gwiazdy Sadr – mozaika."],
+["NGC7293","Mgławica Ślimak","PN",22.494,-20.84,7.6,16,650,"Najbliższa duża mgławica planetarna; nisko nad Polską."],
+["NGC891","Galaktyka NGC 891","G",2.376,42.35,9.9,13,30000000,"Spirala widziana idealnie z boku, z pasem pyłu."],
+["NGC2403","Galaktyka NGC 2403","G",7.614,65.60,8.4,22,10000000,"Jasna spirala w Żyrafie, bliska grupie M81."],
+["NGC4565","Galaktyka Igła","G",12.606,25.99,9.6,16,42000000,"Najsłynniejsza galaktyka „z boku” – długa igła."],
+["NGC457","Gromada Sowa (E.T.)","OC",1.325,58.29,6.4,13,7900,"Gromada z „oczami” – przypomina E.T. lub sowę."],
+["NGC752","Gromada NGC 752","OC",1.960,37.79,5.7,75,1500,"Duża, stara gromada otwarta w Andromedzie."],
+["NGC6946","Galaktyka Fajerwerki","G",20.581,60.15,8.8,11,22000000,"Spirala, w której zaobserwowano rekordowo dużo supernowych."],
+["IC342","Ukryta Galaktyka","G",3.780,68.10,9.1,21,11000000,"Duża spirala schowana za pyłem Drogi Mlecznej."],
+["NGC7331","Galaktyka NGC 7331","G",22.618,34.42,9.5,10,40000000,"„Bliźniaczka Drogi Mlecznej” obok Kwintetu Stephana."],
+["MARK","Łańcuch Markariana","G",12.450,13.10,9.0,90,55000000,"Łańcuch galaktyk w gromadzie w Pannie – idealny na kadr 2°."],
+];
+const DSO_BASE=DSO.length;
+// rozszerzony katalog z OpenNGC (mattiaverga/OpenNGC, CC-BY-SA) – generator: tools/gen_catalog.py
+const DSO_EXTRA=[["IC10","Galaktyka IC 10","G",0.3382,59.304,10.3,6.8,0,"Galaktyka typu IB w gwiazdozbiorze Kasjopeja."],["IC59","Mgławica refleksyjna IC 59","RN",0.9579,61.144,null,10.0,0,"Mgławica refleksyjna w gwiazdozbiorze Kasjopeja."],["IC63","Mgławica emisyjna IC 63","EN",0.9913,60.912,12.5,10.0,0,"Mgławica emisyjna w gwiazdozbiorze Kasjopeja."],["IC239","Galaktyka IC 239","G",2.6077,38.97,11.2,4.2,0,"Galaktyka typu SABc w gwiazdozbiorze Andromeda."],["IC341","Mgławica emisyjna IC 341","EN",3.6821,21.96,null,134.9,0,"Mgławica emisyjna w gwiazdozbiorze Byk."],["IC342","Galaktyka IC 342","G",3.7801,68.096,8.9,19.8,0,"Galaktyka typu SABc w gwiazdozbiorze Żyrafa."],["IC348","Obłok omikron Persei","EN",3.7428,32.163,null,10.0,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Perseusz."],["IC349","Mgławica Merope – zgęstek Barnarda","RN",3.7723,23.94,null,25.7,0,"Mgławica refleksyjna w gwiazdozbiorze Byk."],["IC353","Mgławica emisyjna IC 353","EN",3.8836,25.848,null,182.0,0,"Mgławica emisyjna w gwiazdozbiorze Byk."],["IC354","Mgławica emisyjna IC 354","EN",3.8994,23.147,null,128.8,0,"Mgławica emisyjna w gwiazdozbiorze Byk."],["IC356","Galaktyka IC 356","G",4.1297,69.812,10.2,4.0,0,"Galaktyka typu Sb w gwiazdozbiorze Żyrafa."],["IC359A","Mgławica refleksyjna IC 359A","RN",4.3114,28.29,null,15.0,0,"Mgławica refleksyjna w gwiazdozbiorze Byk."],["IC360","Mgławica emisyjna IC 360","EN",4.1507,26.131,null,180.0,0,"Mgławica emisyjna w gwiazdozbiorze Byk."],["IC405","Mgławica Płonąca Gwiazda","EN",5.2749,34.356,9.2,50.0,0,"Mgławica emisyjna w gwiazdozbiorze Woźnica."],["IC410","Mgławica emisyjna IC 410","EN",5.3783,33.367,null,40.0,0,"Mgławica emisyjna w gwiazdozbiorze Woźnica."],["IC417","Mgławica emisyjna IC 417","EN",5.4683,34.424,null,13.0,0,"Mgławica emisyjna w gwiazdozbiorze Woźnica."],["IC420","Mgławica emisyjna IC 420","EN",5.536,-4.505,null,6.0,0,"Mgławica emisyjna w gwiazdozbiorze Orion."],["IC423","Mgławica emisyjna IC 423","EN",5.5561,-0.614,null,6.0,0,"Mgławica emisyjna w gwiazdozbiorze Orion."],["IC426","Mgławica emisyjna IC 426","EN",5.6087,-0.298,null,10.0,0,"Mgławica emisyjna w gwiazdozbiorze Orion."],["IC430","Mgławica emisyjna IC 430","EN",5.6433,-7.083,14.4,11.0,0,"Mgławica emisyjna w gwiazdozbiorze Orion."],["IC431","Mgławica refleksyjna IC 431","RN",5.6706,-1.463,null,8.0,0,"Mgławica refleksyjna w gwiazdozbiorze Orion."],["IC432","Mgławica refleksyjna IC 432","RN",5.6822,-1.507,null,10.0,0,"Mgławica refleksyjna w gwiazdozbiorze Orion."],["IC434","Mgławica wokół Końskiego Łba","EN",5.6836,-2.454,10.2,90.0,0,"Mgławica emisyjna w gwiazdozbiorze Orion."],["IC435","Mgławica refleksyjna IC 435","RN",5.7168,-2.313,null,4.0,0,"Mgławica refleksyjna w gwiazdozbiorze Orion."],["IC443","Mgławica Meduza","SNR",6.2771,22.532,11.2,50.0,0,"Pozostałość supernowej w gwiazdozbiorze Bliźnięta."],["IC444","Mgławica refleksyjna IC 444","RN",6.3094,23.313,6.2,8.0,0,"Mgławica refleksyjna w gwiazdozbiorze Bliźnięta."],["IC446","Mgławica emisyjna IC 446","EN",6.5184,10.459,null,5.0,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Jednorożec."],["IC447","Mgławica emisyjna IC 447","EN",6.5168,9.897,6.9,25.0,0,"Mgławica emisyjna w gwiazdozbiorze Jednorożec."],["IC448","Mgławica emisyjna IC 448","EN",6.5459,7.389,null,15.0,0,"Mgławica emisyjna w gwiazdozbiorze Jednorożec."],["IC1029","Galaktyka IC 1029","G",14.5409,49.905,11.3,2.8,0,"Galaktyka typu SABb w gwiazdozbiorze Wolarz."],["IC1274","Mgławica emisyjna IC 1274","EN",18.1642,-23.648,null,20.0,0,"Mgławica emisyjna w gwiazdozbiorze Strzelec."],["IC1283","Mgławica emisyjna IC 1283","EN",18.288,-19.762,null,15.0,0,"Mgławica emisyjna w gwiazdozbiorze Strzelec."],["IC1284","Mgławica emisyjna IC 1284","EN",18.2943,-19.672,6.9,17.0,0,"Mgławica emisyjna w gwiazdozbiorze Strzelec."],["IC1287","Mgławica refleksyjna IC 1287","RN",18.5238,-10.796,5.3,20.0,0,"Mgławica refleksyjna w gwiazdozbiorze Tarcza."],["IC1310","Mgławica emisyjna IC 1310","EN",20.1669,34.969,null,15.0,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Łabędź."],["IC1340","Pozostałość supernowej IC 1340","SNR",20.9356,31.048,null,25.1,0,"Pozostałość supernowej w gwiazdozbiorze Łabędź."],["IC1369","Gromada otwarta IC 1369","OC",21.2025,47.768,8.8,5.1,0,"Gromada otwarta w gwiazdozbiorze Łabędź."],["IC1396","Mgławica emisyjna IC 1396","EN",21.6493,57.489,null,14.0,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Cefeusz."],["IC1434","Gromada otwarta IC 1434","OC",22.1784,52.85,9.0,4.8,0,"Gromada otwarta w gwiazdozbiorze Jaszczurka."],["IC1442","Gromada otwarta IC 1442","OC",22.267,53.991,9.1,4.2,0,"Gromada otwarta w gwiazdozbiorze Jaszczurka."],["IC1590","Mgławica emisyjna IC 1590","EN",0.8806,56.643,null,6.3,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Kasjopeja."],["IC1613","Galaktyka IC 1613","G",1.0799,2.118,9.5,18.3,0,"Galaktyka typu I w gwiazdozbiorze Wieloryb."],["IC1795","Mgławica emisyjna IC 1795","EN",2.4422,62.042,null,12.0,0,"Mgławica emisyjna w gwiazdozbiorze Kasjopeja."],["IC1805","Mgławica emisyjna IC 1805","EN",2.5449,61.457,6.5,60.0,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Kasjopeja."],["IC1831","Mgławica emisyjna IC 1831","EN",2.7323,62.412,null,120.2,0,"Mgławica emisyjna w gwiazdozbiorze Kasjopeja."],["IC1848","Mgławica emisyjna IC 1848","EN",2.8529,60.402,6.5,40.0,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Kasjopeja."],["IC1871","Mgławica emisyjna IC 1871","EN",2.9561,60.672,null,4.0,0,"Mgławica emisyjna w gwiazdozbiorze Kasjopeja."],["IC2087","Mgławica emisyjna IC 2087","EN",4.6667,25.742,null,4.0,0,"Mgławica emisyjna w gwiazdozbiorze Byk."],["IC2162","Mgławica emisyjna IC 2162","EN",6.218,17.98,null,4.0,0,"Mgławica emisyjna w gwiazdozbiorze Orion."],["IC2163","Galaktyka IC 2163","G",6.2744,-21.376,11.1,3.4,0,"Galaktyka typu Sc w gwiazdozbiorze Wielki Pies."],["IC2177","Mgławica refleksyjna IC 2177","RN",7.0769,-10.471,null,20.0,0,"Mgławica refleksyjna w gwiazdozbiorze Jednorożec."],["IC2574","Galaktyka Coddingtona","G",10.4732,68.412,10.5,12.9,0,"Galaktyka typu SABm w gwiazdozbiorze Wielka Niedźwiedzica."],["IC4592","Mgławica refleksyjna IC 4592","RN",16.1996,-19.455,3.1,60.0,0,"Mgławica refleksyjna w gwiazdozbiorze Skorpion."],["IC4593","Mgławica planetarna IC 4593","PN",16.1957,12.071,10.7,0.7,0,"Mgławica planetarna w gwiazdozbiorze Herkules."],["IC4601","Mgławica emisyjna IC 4601","EN",16.3383,-20.087,null,20.0,0,"Mgławica emisyjna w gwiazdozbiorze Skorpion."],["IC4603","Mgławica emisyjna IC 4603","EN",16.4235,-24.468,null,20.0,0,"Mgławica emisyjna w gwiazdozbiorze Wężownik."],["IC4604","Mgławica rho Wężownika","EN",16.4253,-23.437,4.3,60.0,0,"Mgławica emisyjna w gwiazdozbiorze Wężownik."],["IC4665","Gromada otwarta IC 4665","OC",17.7742,5.649,4.2,24.6,0,"Gromada otwarta w gwiazdozbiorze Wężownik."],["IC4684","Mgławica refleksyjna IC 4684","RN",18.1523,-23.435,null,3.0,0,"Mgławica refleksyjna w gwiazdozbiorze Strzelec."],["IC4685","Mgławica emisyjna IC 4685","EN",18.1549,-23.987,null,15.0,0,"Mgławica emisyjna w gwiazdozbiorze Strzelec."],["IC4701","Mgławica emisyjna IC 4701","EN",18.2766,-16.648,null,60.0,0,"Mgławica emisyjna w gwiazdozbiorze Strzelec."],["IC4703","Mgławica Orzeł","EN",18.3156,-13.845,6.0,5.0,0,"Mgławica emisyjna w gwiazdozbiorze Wąż."],["IC4706","Mgławica emisyjna IC 4706","EN",18.3269,-16.031,null,3.5,0,"Mgławica emisyjna w gwiazdozbiorze Strzelec."],["IC4707","Mgławica emisyjna IC 4707","EN",18.3316,-16.009,null,3.5,0,"Mgławica emisyjna w gwiazdozbiorze Strzelec."],["M24","Mały Obłok Strzelca","OC",18.2823,-18.515,4.5,120.0,0,"Gromada otwarta (asocjacja gwiazd) w gwiazdozbiorze Strzelec."],["M25","Gromada otwarta M25","OC",18.5297,-19.115,4.6,14.1,0,"Gromada otwarta w gwiazdozbiorze Strzelec."],["IC4756","Gromada otwarta IC 4756","OC",18.6476,5.462,4.6,24.0,0,"Gromada otwarta w gwiazdozbiorze Wąż."],["IC4954","Mgławica emisyjna IC 4954","EN",20.0792,29.253,null,3.0,0,"Mgławica emisyjna w gwiazdozbiorze Lisek."],["IC4996","Gromada otwarta IC 4996","OC",20.2759,37.555,7.3,6.0,0,"Gromada otwarta w gwiazdozbiorze Łabędź."],["IC5068","Mgławica emisyjna IC 5068","EN",20.8416,42.478,null,40.0,0,"Mgławica emisyjna w gwiazdozbiorze Łabędź."],["IC5070","Mgławica Pelikan","EN",20.8502,44.401,7.2,60.0,0,"Mgławica emisyjna w gwiazdozbiorze Łabędź."],["IC5076","Mgławica refleksyjna IC 5076","RN",20.926,47.396,null,7.0,0,"Mgławica refleksyjna w gwiazdozbiorze Łabędź."],["IC5134","Mgławica emisyjna IC 5134","EN",21.7163,66.103,null,7.6,0,"Mgławica emisyjna w gwiazdozbiorze Cefeusz."],["IC5146","Mgławica Kokon","EN",21.8913,47.267,7.2,10.0,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Łabędź."],["NGC40","Mgławica Muszka","PN",0.217,72.522,11.9,0.8,0,"Mgławica planetarna w gwiazdozbiorze Cefeusz."],["NGC45","Galaktyka NGC 45","G",0.2344,-23.182,10.4,6.2,0,"Galaktyka typu SABd w gwiazdozbiorze Wieloryb."],["NGC129","Gromada otwarta NGC 129","OC",0.4995,60.211,6.5,5.4,0,"Gromada otwarta w gwiazdozbiorze Kasjopeja."],["NGC147","Galaktyka NGC 147","G",0.5534,48.509,9.7,9.4,0,"Galaktyka typu E w gwiazdozbiorze Kasjopeja."],["NGC185","Galaktyka NGC 185","G",0.6494,48.337,9.2,12.9,0,"Galaktyka typu E w gwiazdozbiorze Kasjopeja."],["NGC188","Gromada otwarta NGC 188","OC",0.791,85.27,8.1,17.7,0,"Gromada otwarta w gwiazdozbiorze Cefeusz."],["M110","Galaktyka M110","G",0.6728,41.685,8.2,16.2,0,"Galaktyka typu E w gwiazdozbiorze Andromeda."],["NGC210","Galaktyka NGC 210","G",0.6764,-13.873,11.1,5.0,0,"Galaktyka typu SABb w gwiazdozbiorze Wieloryb."],["M32","Galaktyka M32","G",0.7116,40.865,8.1,7.7,0,"Galaktyka typu E w gwiazdozbiorze Andromeda."],["M31","Galaktyka Andromedy","G",0.7123,41.269,3.4,177.8,0,"Galaktyka typu Sb w gwiazdozbiorze Andromeda."],["NGC225","Gromada otwarta NGC 225","OC",0.7268,61.767,7.0,4.2,0,"Gromada otwarta w gwiazdozbiorze Kasjopeja."],["NGC246","Mgławica planetarna NGC 246","PN",0.7843,-11.872,10.9,4.1,0,"Mgławica planetarna w gwiazdozbiorze Wieloryb."],["NGC247","Galaktyka NGC 247","G",0.7857,-20.76,9.2,19.7,0,"Galaktyka typu SABc w gwiazdozbiorze Wieloryb."],["NGC278","Galaktyka NGC 278","G",0.8679,47.55,10.8,2.4,0,"Galaktyka typu SABb w gwiazdozbiorze Kasjopeja."],["NGC281","Mgławica emisyjna NGC 281","EN",0.8832,56.622,null,35.0,0,"Mgławica emisyjna w gwiazdozbiorze Kasjopeja."],["NGC381","Gromada otwarta NGC 381","OC",1.1383,61.583,9.3,6.0,0,"Gromada otwarta w gwiazdozbiorze Kasjopeja."],["NGC404","Galaktyka NGC 404","G",1.1575,35.718,10.6,3.4,0,"Galaktyka typu E-S0 w gwiazdozbiorze Andromeda."],["NGC436","Gromada otwarta NGC 436","OC",1.266,58.817,8.8,5.7,0,"Gromada otwarta w gwiazdozbiorze Kasjopeja."],["NGC457","Gromada Sowa (E.T.)","OC",1.3257,58.291,6.4,7.8,0,"Gromada otwarta w gwiazdozbiorze Kasjopeja."],["NGC488","Galaktyka NGC 488","G",1.363,5.257,10.3,5.0,0,"Galaktyka typu Sb w gwiazdozbiorze Ryby."],["NGC524","Galaktyka NGC 524","G",1.4133,9.539,10.3,3.4,0,"Galaktyka typu S0-a w gwiazdozbiorze Ryby."],["NGC559","Gromada otwarta NGC 559","OC",1.4925,63.301,9.5,9.0,0,"Gromada otwarta w gwiazdozbiorze Kasjopeja."],["NGC578","Galaktyka NGC 578","G",1.5081,-22.667,11.1,4.8,0,"Galaktyka typu Sc w gwiazdozbiorze Wieloryb."],["M103","Gromada otwarta M103","OC",1.5561,60.658,7.4,4.5,0,"Gromada otwarta w gwiazdozbiorze Kasjopeja."],["NGC584","Galaktyka NGC 584","G",1.5224,-6.868,10.3,3.8,0,"Galaktyka typu E w gwiazdozbiorze Wieloryb."],["NGC596","Galaktyka NGC 596","G",1.5478,-7.032,10.9,2.1,0,"Galaktyka typu E w gwiazdozbiorze Wieloryb."],["M33","Galaktyka Trójkąta","G",1.5641,30.66,5.8,62.1,0,"Galaktyka typu Sc w gwiazdozbiorze Trójkąt."],["M74","Galaktyka M74","G",1.6116,15.784,9.3,9.9,0,"Galaktyka typu Sc w gwiazdozbiorze Ryby."],["NGC637","Gromada otwarta NGC 637","OC",1.7175,64.037,8.2,4.5,0,"Gromada otwarta w gwiazdozbiorze Kasjopeja."],["M76","Mała Hantla","PN",1.7055,51.575,10.1,1.1,0,"Mgławica planetarna w gwiazdozbiorze Perseusz."],["NGC654","Gromada otwarta NGC 654","OC",1.7332,61.883,6.5,6.3,0,"Gromada otwarta w gwiazdozbiorze Kasjopeja."],["NGC659","Gromada otwarta NGC 659","OC",1.7397,60.669,7.9,4.2,0,"Gromada otwarta w gwiazdozbiorze Kasjopeja."],["NGC660","Galaktyka NGC 660","G",1.7173,13.645,11.3,4.6,0,"Galaktyka typu Sa w gwiazdozbiorze Ryby."],["NGC663","Gromada otwarta NGC 663","OC",1.7711,61.218,7.1,6.0,0,"Gromada otwarta w gwiazdozbiorze Kasjopeja."],["NGC672","Galaktyka NGC 672","G",1.7985,27.433,10.9,7.0,0,"Galaktyka typu SBc w gwiazdozbiorze Trójkąt."],["NGC720","Galaktyka NGC 720","G",1.8835,-13.739,10.1,4.5,0,"Galaktyka typu E w gwiazdozbiorze Wieloryb."],["NGC741","Galaktyka NGC 741","G",1.9392,5.629,11.3,2.8,0,"Galaktyka typu E w gwiazdozbiorze Ryby."],["NGC744","Gromada otwarta NGC 744","OC",1.975,55.475,7.9,11.7,0,"Gromada otwarta w gwiazdozbiorze Perseusz."],["NGC752","Gromada otwarta NGC 752","OC",1.9597,37.833,5.7,39.0,0,"Gromada otwarta w gwiazdozbiorze Andromeda."],["NGC772","Galaktyka NGC 772","G",1.9888,19.008,10.3,4.6,0,"Galaktyka typu Sb w gwiazdozbiorze Baran."],["NGC821","Galaktyka NGC 821","G",2.1392,10.995,10.8,2.5,0,"Galaktyka typu E w gwiazdozbiorze Baran."],["NGC864","Galaktyka NGC 864","G",2.2577,6.003,11.1,3.7,0,"Galaktyka typu SABc w gwiazdozbiorze Wieloryb."],["NGC869","Gromada h Persei","OC",2.3163,57.117,3.7,14.4,0,"Gromada otwarta w gwiazdozbiorze Perseusz."],["NGC884","Gromada χ Persei","OC",2.3756,57.144,3.8,10.5,0,"Gromada otwarta w gwiazdozbiorze Perseusz."],["NGC891","Galaktyka NGC 891","G",2.3759,42.349,10.0,13.0,0,"Galaktyka typu Sb w gwiazdozbiorze Andromeda."],["NGC896","Mgławica emisyjna NGC 896","EN",2.4244,62.019,null,10.0,0,"Mgławica emisyjna w gwiazdozbiorze Kasjopeja."],["NGC908","Galaktyka NGC 908","G",2.3846,-21.234,10.3,6.1,0,"Galaktyka typu SABc w gwiazdozbiorze Wieloryb."],["NGC925","Galaktyka NGC 925","G",2.4547,33.579,10.1,10.7,0,"Galaktyka typu Scd w gwiazdozbiorze Trójkąt."],["NGC936","Galaktyka NGC 936","G",2.4604,-1.156,10.2,4.4,0,"Galaktyka typu S0-a w gwiazdozbiorze Wieloryb."],["NGC956","Gromada otwarta NGC 956","OC",2.5419,44.593,8.9,4.5,0,"Gromada otwarta w gwiazdozbiorze Andromeda."],["NGC957","Gromada otwarta NGC 957","OC",2.5553,57.57,7.6,10.2,0,"Gromada otwarta w gwiazdozbiorze Perseusz."],["NGC988","Galaktyka NGC 988","G",2.591,-9.356,11.2,4.3,0,"Galaktyka typu Sc w gwiazdozbiorze Wieloryb."],["NGC1023","Galaktyka NGC 1023","G",2.6733,39.063,9.5,7.4,0,"Galaktyka typu E-S0 w gwiazdozbiorze Perseusz."],["NGC1027","Gromada otwarta NGC 1027","OC",2.7097,61.594,6.7,7.8,0,"Gromada otwarta w gwiazdozbiorze Kasjopeja."],["M34","Gromada otwarta M34","OC",2.7021,42.746,5.2,22.5,0,"Gromada otwarta w gwiazdozbiorze Perseusz."],["NGC1042","Galaktyka NGC 1042","G",2.6733,-8.434,11.2,3.9,0,"Galaktyka typu SABc w gwiazdozbiorze Wieloryb."],["NGC1052","Galaktyka NGC 1052","G",2.6847,-8.256,11.0,2.9,0,"Galaktyka typu E w gwiazdozbiorze Wieloryb."],["NGC1055","Galaktyka NGC 1055","G",2.6959,0.443,10.6,6.9,0,"Galaktyka typu SBb w gwiazdozbiorze Wieloryb."],["NGC1058","Galaktyka NGC 1058","G",2.725,37.341,11.2,2.5,0,"Galaktyka typu Sc w gwiazdozbiorze Perseusz."],["M77","Galaktyka M77","G",2.7113,-0.013,9.3,6.1,0,"Galaktyka typu Sb w gwiazdozbiorze Wieloryb."],["NGC1073","Galaktyka NGC 1073","G",2.7279,1.376,11.1,3.5,0,"Galaktyka typu SBc w gwiazdozbiorze Wieloryb."],["NGC1084","Galaktyka NGC 1084","G",2.7666,-7.578,10.6,3.4,0,"Galaktyka typu Sc w gwiazdozbiorze Erydan."],["NGC1087","Galaktyka NGC 1087","G",2.7737,-0.499,11.0,3.0,0,"Galaktyka typu Sc w gwiazdozbiorze Wieloryb."],["NGC1187","Galaktyka NGC 1187","G",3.0438,-22.867,10.9,4.1,0,"Galaktyka typu Sc w gwiazdozbiorze Erydan."],["NGC1232","Galaktyka NGC 1232","G",3.1626,-20.579,10.1,6.8,0,"Galaktyka typu SABc w gwiazdozbiorze Erydan."],["NGC1245","Gromada otwarta NGC 1245","OC",3.2449,47.239,8.4,11.4,0,"Gromada otwarta w gwiazdozbiorze Perseusz."],["NGC1300","Galaktyka NGC 1300","G",3.3281,-19.411,10.5,6.0,0,"Galaktyka typu Sbc w gwiazdozbiorze Erydan."],["NGC1332","Galaktyka NGC 1332","G",3.4381,-21.335,10.4,5.3,0,"Galaktyka typu E-S0 w gwiazdozbiorze Erydan."],["NGC1333","Mgławica emisyjna NGC 1333","EN",3.482,31.37,10.1,19.5,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Perseusz."],["NGC1342","Gromada otwarta NGC 1342","OC",3.5278,37.379,6.7,6.3,0,"Gromada otwarta w gwiazdozbiorze Perseusz."],["NGC1367","Galaktyka NGC 1367","G",3.5837,-24.933,10.7,4.9,0,"Galaktyka typu Sa w gwiazdozbiorze Piec."],["NGC1385","Galaktyka NGC 1385","G",3.6247,-24.5,11.0,3.4,0,"Galaktyka typu Sc w gwiazdozbiorze Piec."],["NGC1395","Galaktyka NGC 1395","G",3.6416,-23.028,9.7,4.7,0,"Galaktyka typu E w gwiazdozbiorze Erydan."],["NGC1400","Galaktyka NGC 1400","G",3.6586,-18.688,11.1,2.8,0,"Galaktyka typu E w gwiazdozbiorze Erydan."],["NGC1407","Galaktyka NGC 1407","G",3.67,-18.58,9.7,5.7,0,"Galaktyka typu E w gwiazdozbiorze Erydan."],["NGC1432","Mgławica Maia (Plejady)","EN",3.7638,24.368,null,60.0,0,"Mgławica emisyjna w gwiazdozbiorze Byk."],["NGC1435","Mgławica Merope (Plejady)","EN",3.7695,23.765,null,30.0,0,"Mgławica emisyjna w gwiazdozbiorze Byk."],["NGC1491","Mgławica emisyjna NGC 1491","EN",4.0538,51.316,null,9.0,0,"Mgławica emisyjna w gwiazdozbiorze Perseusz."],["NGC1499","Mgławica Kalifornia","EN",4.054,36.367,4.2,160.0,0,"Mgławica emisyjna w gwiazdozbiorze Perseusz."],["NGC1501","Mgławica planetarna NGC 1501","PN",4.1165,60.921,11.5,0.9,0,"Mgławica planetarna w gwiazdozbiorze Żyrafa."],["NGC1502","Gromada otwarta NGC 1502","OC",4.1304,62.332,6.9,10.2,0,"Gromada otwarta w gwiazdozbiorze Żyrafa."],["NGC1513","Gromada otwarta NGC 1513","OC",4.1652,49.517,8.4,5.1,0,"Gromada otwarta w gwiazdozbiorze Perseusz."],["NGC1514","Mgławica planetarna NGC 1514","PN",4.1547,30.776,10.2,2.2,0,"Mgławica planetarna w gwiazdozbiorze Byk."],["NGC1528","Gromada otwarta NGC 1528","OC",4.2552,51.211,6.4,9.6,0,"Gromada otwarta w gwiazdozbiorze Perseusz."],["NGC1535","Mgławica planetarna NGC 1535","PN",4.2377,-12.739,9.6,0.8,0,"Mgławica planetarna w gwiazdozbiorze Erydan."],["NGC1545","Gromada otwarta NGC 1545","OC",4.349,50.255,6.2,4.2,0,"Gromada otwarta w gwiazdozbiorze Perseusz."],["NGC1555","Zmienna Mgławica Hinda","RN",4.3665,19.535,9.2,1.8,0,"Mgławica refleksyjna w gwiazdozbiorze Byk."],["NGC1569","Galaktyka NGC 1569","G",4.5136,64.848,11.1,3.9,0,"Galaktyka typu IB w gwiazdozbiorze Żyrafa."],["NGC1579","Mgławica emisyjna NGC 1579","EN",4.5038,35.269,null,10.2,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Perseusz."],["NGC1582","Gromada otwarta NGC 1582","OC",4.5297,43.785,7.0,7.8,0,"Gromada otwarta w gwiazdozbiorze Perseusz."],["NGC1600","Galaktyka NGC 1600","G",4.5278,-5.086,11.0,3.3,0,"Galaktyka typu E w gwiazdozbiorze Erydan."],["NGC1624","Mgławica emisyjna NGC 1624","EN",4.6768,50.462,11.8,3.0,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Perseusz."],["NGC1637","Galaktyka NGC 1637","G",4.6912,-2.858,10.8,3.2,0,"Galaktyka typu Sc w gwiazdozbiorze Erydan."],["NGC1647","Gromada otwarta NGC 1647","OC",4.7654,19.095,6.4,27.0,0,"Gromada otwarta w gwiazdozbiorze Byk."],["NGC1662","Gromada otwarta NGC 1662","OC",4.808,10.93,6.4,13.8,0,"Gromada otwarta w gwiazdozbiorze Orion."],["NGC1664","Gromada otwarta NGC 1664","OC",4.8515,43.676,7.6,11.4,0,"Gromada otwarta w gwiazdozbiorze Woźnica."],["NGC1700","Galaktyka NGC 1700","G",4.949,-4.866,11.2,3.1,0,"Galaktyka typu E w gwiazdozbiorze Erydan."],["NGC1746","Gromada otwarta NGC 1746","OC",5.0639,23.768,6.1,18.0,0,"Gromada otwarta w gwiazdozbiorze Byk."],["NGC1778","Gromada otwarta NGC 1778","OC",5.1349,37.023,7.7,4.5,0,"Gromada otwarta w gwiazdozbiorze Woźnica."],["NGC1807","Gromada otwarta NGC 1807","OC",5.1792,16.513,7.0,5.4,0,"Gromada otwarta w gwiazdozbiorze Byk."],["NGC1817","Gromada otwarta NGC 1817","OC",5.2073,16.684,7.7,9.3,0,"Gromada otwarta w gwiazdozbiorze Byk."],["NGC1857","Gromada otwarta NGC 1857","OC",5.3349,39.344,7.0,4.5,0,"Gromada otwarta w gwiazdozbiorze Woźnica."],["NGC1893","Gromada otwarta NGC 1893","OC",5.3789,33.412,7.5,6.0,0,"Gromada otwarta w gwiazdozbiorze Woźnica."],["M79","Gromada kulista M79","GC",5.4029,-24.524,8.2,7.2,0,"Gromada kulista w gwiazdozbiorze Zając."],["NGC1907","Gromada otwarta NGC 1907","OC",5.4679,35.326,8.2,5.4,0,"Gromada otwarta w gwiazdozbiorze Woźnica."],["NGC1909","Mgławica Głowa Czarownicy","RN",5.0821,-7.266,null,180.0,0,"Mgławica refleksyjna w gwiazdozbiorze Erydan."],["M38","Gromada otwarta M38","OC",5.4785,35.855,6.4,9.6,0,"Gromada otwarta w gwiazdozbiorze Woźnica."],["NGC1931","Mgławica emisyjna NGC 1931","EN",5.5237,34.247,10.1,4.8,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Woźnica."],["M1","Mgławica Krab","SNR",5.5755,22.014,8.4,8.0,0,"Pozostałość supernowej w gwiazdozbiorze Byk."],["M36","Gromada otwarta M36","OC",5.6049,34.141,6.0,7.2,0,"Gromada otwarta w gwiazdozbiorze Woźnica."],["NGC1964","Galaktyka NGC 1964","G",5.556,-21.946,10.9,5.2,0,"Galaktyka typu SABb w gwiazdozbiorze Zając."],["NGC1973","Mgławica emisyjna NGC 1973","EN",5.5847,-4.732,6.2,5.0,0,"Mgławica emisyjna w gwiazdozbiorze Orion."],["NGC1975","Mgławica emisyjna NGC 1975","EN",5.5883,-4.685,6.2,10.0,0,"Mgławica emisyjna w gwiazdozbiorze Orion."],["M42","Wielka Mgławica Oriona","EN",5.5879,-5.39,4.0,90.0,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Orion."],["NGC1977","Mgławica Biegnący Człowiek","EN",5.5877,-4.844,null,10.2,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Orion."],["NGC1980","Miecz Oriona (dół)","EN",5.5906,-5.91,2.5,9.3,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Orion."],["NGC1981","Miecz Oriona (góra)","EN",5.586,-4.425,4.2,9.0,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Orion."],["M43","Mgławica de Mairana","EN",5.592,-5.267,9.0,20.0,0,"Mgławica emisyjna w gwiazdozbiorze Orion."],["NGC2023","Mgławica refleksyjna NGC 2023","RN",5.694,-2.259,null,10.0,0,"Mgławica refleksyjna w gwiazdozbiorze Orion."],["NGC2024","Mgławica Płomień","EN",5.6952,-1.856,null,30.0,0,"Mgławica emisyjna w gwiazdozbiorze Orion."],["NGC2064","Mgławica refleksyjna NGC 2064","RN",5.7718,0.006,null,10.0,0,"Mgławica refleksyjna w gwiazdozbiorze Orion."],["NGC2067","Mgławica refleksyjna NGC 2067","RN",5.7755,0.131,null,8.0,0,"Mgławica refleksyjna w gwiazdozbiorze Orion."],["M78","Mgławica refleksyjna M78","RN",5.7794,0.079,8.0,4.5,0,"Mgławica refleksyjna w gwiazdozbiorze Orion."],["NGC2071","Mgławica emisyjna NGC 2071","EN",5.7854,0.294,7.2,7.0,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Orion."],["M37","Gromada otwarta M37","OC",5.8718,32.553,5.6,11.4,0,"Gromada otwarta w gwiazdozbiorze Woźnica."],["NGC2112","Gromada otwarta NGC 2112","OC",5.8959,0.411,9.1,21.0,0,"Gromada otwarta w gwiazdozbiorze Orion."],["NGC2141","Gromada otwarta NGC 2141","OC",6.0486,10.446,9.4,5.4,0,"Gromada otwarta w gwiazdozbiorze Orion."],["NGC2146","Galaktyka NGC 2146","G",6.3105,78.357,10.7,5.3,0,"Galaktyka typu SBab w gwiazdozbiorze Żyrafa."],["NGC2149","Mgławica refleksyjna NGC 2149","RN",6.0586,-9.731,null,3.0,0,"Mgławica refleksyjna w gwiazdozbiorze Jednorożec."],["NGC2158","Gromada otwarta NGC 2158","OC",6.1238,24.096,8.6,8.4,0,"Gromada otwarta w gwiazdozbiorze Bliźnięta."],["NGC2163","Mgławica refleksyjna NGC 2163","RN",6.1304,18.657,null,3.0,0,"Mgławica refleksyjna w gwiazdozbiorze Orion."],["M35","Gromada otwarta M35","OC",6.1514,24.339,4.8,24.0,0,"Gromada otwarta w gwiazdozbiorze Bliźnięta."],["NGC2169","Gromada otwarta NGC 2169","OC",6.1401,13.965,5.9,7.2,0,"Gromada otwarta w gwiazdozbiorze Orion."],["NGC2174","Mgławica Głowa Małpy","EN",6.1566,20.66,null,40.0,0,"Mgławica emisyjna w gwiazdozbiorze Orion."],["NGC2175","Mgławica emisyjna NGC 2175","EN",6.161,20.488,6.8,5.4,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Orion."],["NGC2180","Gromada otwarta NGC 2180","OC",6.1601,4.712,8.2,4.2,0,"Gromada otwarta w gwiazdozbiorze Orion."],["NGC2182","Mgławica refleksyjna NGC 2182","RN",6.1586,-6.326,8.2,3.0,0,"Mgławica refleksyjna w gwiazdozbiorze Jednorożec."],["NGC2183","Mgławica emisyjna NGC 2183","EN",6.1797,-6.212,14.3,12.0,0,"Mgławica emisyjna w gwiazdozbiorze Jednorożec."],["NGC2186","Gromada otwarta NGC 2186","OC",6.202,5.459,8.7,4.2,0,"Gromada otwarta w gwiazdozbiorze Orion."],["NGC2194","Gromada otwarta NGC 2194","OC",6.2294,12.807,8.5,8.7,0,"Gromada otwarta w gwiazdozbiorze Orion."],["NGC2196","Galaktyka NGC 2196","G",6.2027,-21.806,11.2,2.8,0,"Galaktyka typu Sa w gwiazdozbiorze Zając."],["NGC2204","Gromada otwarta NGC 2204","OC",6.2589,-18.666,8.6,6.3,0,"Gromada otwarta w gwiazdozbiorze Wielki Pies."],["NGC2207","Galaktyka NGC 2207","G",6.2728,-21.373,11.1,4.9,0,"Galaktyka typu SABc w gwiazdozbiorze Wielki Pies."],["NGC2215","Gromada otwarta NGC 2215","OC",6.347,-7.284,8.4,8.4,0,"Gromada otwarta w gwiazdozbiorze Jednorożec."],["NGC2232","Gromada otwarta NGC 2232","OC",6.467,-4.847,3.9,9.9,0,"Gromada otwarta w gwiazdozbiorze Jednorożec."],["NGC2236","Gromada otwarta NGC 2236","OC",6.4944,6.831,8.5,5.4,0,"Gromada otwarta w gwiazdozbiorze Jednorożec."],["NGC2237","Mgławica Rozeta (część zach.)","EN",6.5152,5.049,null,80.0,0,"Mgławica emisyjna w gwiazdozbiorze Jednorożec."],["NGC2238","Mgławica Rozeta","EN",6.5112,5.013,5.2,80.0,0,"Mgławica emisyjna w gwiazdozbiorze Jednorożec."],["NGC2239","Mgławica emisyjna NGC 2239","EN",6.5321,4.943,4.8,9.3,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Jednorożec."],["NGC2246","Mgławica Rozeta (część wsch.)","EN",6.5427,5.128,null,10.0,0,"Mgławica emisyjna w gwiazdozbiorze Jednorożec."],["NGC2250","Gromada otwarta NGC 2250","OC",6.5639,-5.084,8.9,5.1,0,"Gromada otwarta w gwiazdozbiorze Jednorożec."],["NGC2251","Gromada otwarta NGC 2251","OC",6.5774,8.366,7.3,5.7,0,"Gromada otwarta w gwiazdozbiorze Jednorożec."],["NGC2252","Gromada otwarta NGC 2252","OC",6.5786,5.366,7.7,6.6,0,"Gromada otwarta w gwiazdozbiorze Jednorożec."],["NGC2254","Gromada otwarta NGC 2254","OC",6.5971,7.673,9.1,4.2,0,"Gromada otwarta w gwiazdozbiorze Jednorożec."],["NGC2261","Zmienna Mgławica Hubble'a","RN",6.6526,8.744,11.8,2.0,0,"Mgławica refleksyjna w gwiazdozbiorze Jednorożec."],["NGC2264","Gromada Choinka","EN",6.6828,9.895,3.9,11.4,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Jednorożec."],["NGC2266","Gromada otwarta NGC 2266","OC",6.722,26.97,9.5,4.2,0,"Gromada otwarta w gwiazdozbiorze Bliźnięta."],["NGC2281","Gromada otwarta NGC 2281","OC",6.805,41.079,5.4,10.8,0,"Gromada otwarta w gwiazdozbiorze Woźnica."],["NGC2282","Mgławica emisyjna NGC 2282","EN",6.781,1.316,9.2,3.0,0,"Mgławica emisyjna w gwiazdozbiorze Jednorożec."],["NGC2286","Gromada otwarta NGC 2286","OC",6.7945,-3.148,7.5,5.4,0,"Gromada otwarta w gwiazdozbiorze Jednorożec."],["M41","Gromada otwarta M41","OC",6.7667,-20.754,4.5,12.0,0,"Gromada otwarta w gwiazdozbiorze Wielki Pies."],["NGC2299","Gromada otwarta NGC 2299","OC",6.8649,-7.083,8.9,4.8,0,"Gromada otwarta w gwiazdozbiorze Jednorożec."],["NGC2300","Galaktyka NGC 2300","G",7.5389,85.71,11.2,3.0,0,"Galaktyka typu E-S0 w gwiazdozbiorze Cefeusz."],["NGC2301","Gromada Wielki Ptak","OC",6.8626,0.459,6.0,10.2,0,"Gromada otwarta w gwiazdozbiorze Jednorożec."],["NGC2316","Mgławica emisyjna NGC 2316","EN",6.9947,-7.778,null,4.0,0,"Mgławica emisyjna w gwiazdozbiorze Jednorożec."],["M50","Gromada otwarta M50","OC",7.0446,-8.364,5.9,14.1,0,"Gromada otwarta w gwiazdozbiorze Jednorożec."],["NGC2324","Gromada otwarta NGC 2324","OC",7.0689,1.045,8.4,8.7,0,"Gromada otwarta w gwiazdozbiorze Jednorożec."],["NGC2331","Gromada otwarta NGC 2331","OC",7.1166,27.262,8.5,4.8,0,"Gromada otwarta w gwiazdozbiorze Bliźnięta."],["NGC2335","Gromada otwarta NGC 2335","OC",7.1137,-10.029,7.2,8.7,0,"Gromada otwarta w gwiazdozbiorze Jednorożec."],["NGC2336","Galaktyka NGC 2336","G",7.4511,80.178,10.7,5.0,0,"Galaktyka typu Sbc w gwiazdozbiorze Żyrafa."],["NGC2343","Gromada otwarta NGC 2343","OC",7.1352,-10.617,6.7,7.5,0,"Gromada otwarta w gwiazdozbiorze Jednorożec."],["NGC2345","Gromada otwarta NGC 2345","OC",7.1386,-13.194,7.7,6.9,0,"Gromada otwarta w gwiazdozbiorze Wielki Pies."],["NGC2346","Mgławica planetarna NGC 2346","PN",7.1564,-0.809,11.6,0.9,0,"Mgławica planetarna w gwiazdozbiorze Jednorożec."],["NGC2353","Gromada otwarta NGC 2353","OC",7.2418,-10.266,7.1,6.6,0,"Gromada otwarta w gwiazdozbiorze Jednorożec."],["NGC2359","Mgławica emisyjna NGC 2359","EN",7.3086,-13.227,null,10.0,0,"Mgławica emisyjna w gwiazdozbiorze Wielki Pies."],["NGC2360","Gromada Karoliny","OC",7.2953,-15.641,7.2,9.0,0,"Gromada otwarta w gwiazdozbiorze Wielki Pies."],["NGC2366","Galaktyka NGC 2366","G",7.4819,69.216,11.2,4.4,0,"Galaktyka typu IB w gwiazdozbiorze Żyrafa."],["NGC2367","Gromada otwarta NGC 2367","OC",7.3346,-21.884,7.9,5.4,0,"Gromada otwarta w gwiazdozbiorze Wielki Pies."],["NGC2371","Mgławica planetarna NGC 2371","PN",7.4263,29.491,11.2,2.2,0,"Mgławica planetarna w gwiazdozbiorze Bliźnięta."],["NGC2374","Gromada otwarta NGC 2374","OC",7.3989,-13.263,8.0,9.0,0,"Gromada otwarta w gwiazdozbiorze Wielki Pies."],["NGC2383","Gromada otwarta NGC 2383","OC",7.4111,-20.948,8.4,4.2,0,"Gromada otwarta w gwiazdozbiorze Wielki Pies."],["NGC2384","Gromada otwarta NGC 2384","OC",7.4194,-21.02,7.4,4.8,0,"Gromada otwarta w gwiazdozbiorze Wielki Pies."],["NGC2392","Mgławica Eskimos","PN",7.4863,20.912,9.6,0.9,0,"Mgławica planetarna w gwiazdozbiorze Bliźnięta."],["NGC2395","Gromada otwarta NGC 2395","OC",7.4536,13.608,8.0,4.6,0,"Gromada otwarta w gwiazdozbiorze Bliźnięta."],["NGC2396","Gromada otwarta NGC 2396","OC",7.4675,-11.72,7.4,6.6,0,"Gromada otwarta w gwiazdozbiorze Rufa."],["NGC2403","Galaktyka NGC 2403","G",7.6143,65.603,8.4,19.9,0,"Galaktyka typu SABc w gwiazdozbiorze Żyrafa."],["NGC2414","Gromada otwarta NGC 2414","OC",7.5536,-15.454,7.9,5.4,0,"Gromada otwarta w gwiazdozbiorze Rufa."],["NGC2420","Gromada otwarta NGC 2420","OC",7.64,21.574,8.3,7.5,0,"Gromada otwarta w gwiazdozbiorze Bliźnięta."],["NGC2421","Gromada otwarta NGC 2421","OC",7.6033,-20.612,8.3,5.1,0,"Gromada otwarta w gwiazdozbiorze Rufa."],["M47","Gromada otwarta M47","OC",7.6097,-14.483,4.4,19.8,0,"Gromada otwarta w gwiazdozbiorze Rufa."],["NGC2423","Gromada otwarta NGC 2423","OC",7.6185,-13.872,6.7,11.7,0,"Gromada otwarta w gwiazdozbiorze Rufa."],["M46","Gromada otwarta M46","OC",7.6963,-14.81,6.1,21.0,0,"Gromada otwarta w gwiazdozbiorze Rufa."],["NGC2438","Mgławica planetarna NGC 2438","PN",7.6973,-14.736,10.8,1.1,0,"Mgławica planetarna w gwiazdozbiorze Rufa."],["M93","Gromada otwarta M93","OC",7.7415,-23.853,6.2,15.0,0,"Gromada otwarta w gwiazdozbiorze Rufa."],["NGC2482","Gromada otwarta NGC 2482","OC",7.9195,-24.255,7.3,6.6,0,"Gromada otwarta w gwiazdozbiorze Rufa."],["NGC2506","Gromada otwarta NGC 2506","OC",8.0005,-10.77,7.6,10.8,0,"Gromada otwarta w gwiazdozbiorze Jednorożec."],["NGC2509","Gromada otwarta NGC 2509","OC",8.0133,-19.051,9.3,4.8,0,"Gromada otwarta w gwiazdozbiorze Rufa."],["NGC2539","Gromada otwarta NGC 2539","OC",8.1769,-12.821,6.5,12.3,0,"Gromada otwarta w gwiazdozbiorze Rufa."],["M48","Gromada otwarta M48","OC",8.2287,-5.75,5.8,28.2,0,"Gromada otwarta w gwiazdozbiorze Hydra."],["NGC2549","Galaktyka NGC 2549","G",8.3162,57.803,11.1,3.6,0,"Galaktyka typu S0 w gwiazdozbiorze Ryś."],["NGC2613","Galaktyka NGC 2613","G",8.5563,-22.974,10.4,7.6,0,"Galaktyka typu Sb w gwiazdozbiorze Kompas."],["M44","Beehive","OC",8.6728,19.672,3.1,108.6,0,"Gromada otwarta w gwiazdozbiorze Rak."],["NGC2655","Galaktyka NGC 2655","G",8.9271,78.223,10.4,3.9,0,"Galaktyka typu S0-a w gwiazdozbiorze Żyrafa."],["NGC2681","Galaktyka NGC 2681","G",8.8924,51.314,10.9,4.0,0,"Galaktyka typu S0-a w gwiazdozbiorze Wielka Niedźwiedzica."],["M67","Gromada otwarta M67","OC",8.8556,11.812,6.9,33.0,0,"Gromada otwarta w gwiazdozbiorze Rak."],["NGC2683","Galaktyka NGC 2683","G",8.8781,33.422,9.7,9.5,0,"Galaktyka typu Sb w gwiazdozbiorze Ryś."],["NGC2768","Galaktyka NGC 2768","G",9.1937,60.037,9.9,5.6,0,"Galaktyka typu E w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC2775","Galaktyka NGC 2775","G",9.1723,7.038,10.2,4.2,0,"Galaktyka typu Sab w gwiazdozbiorze Rak."],["NGC2784","Galaktyka NGC 2784","G",9.2054,-24.173,10.1,4.8,0,"Galaktyka typu S0 w gwiazdozbiorze Hydra."],["NGC2787","Galaktyka NGC 2787","G",9.3218,69.203,11.2,3.2,0,"Galaktyka typu S0-a w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC2835","Galaktyka NGC 2835","G",9.298,-22.355,10.6,6.4,0,"Galaktyka typu Sc w gwiazdozbiorze Hydra."],["NGC2841","Galaktyka NGC 2841","G",9.3674,50.977,10.2,6.9,0,"Galaktyka typu SBb w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC2855","Galaktyka NGC 2855","G",9.3576,-11.909,11.1,3.5,0,"Galaktyka typu S0-a w gwiazdozbiorze Hydra."],["NGC2859","Galaktyka NGC 2859","G",9.4051,34.514,10.9,3.2,0,"Galaktyka typu S0-a w gwiazdozbiorze Mały Lew."],["NGC2903","Galaktyka NGC 2903","G",9.5361,21.501,8.9,11.9,0,"Galaktyka typu Sbc w gwiazdozbiorze Lew."],["NGC2935","Galaktyka NGC 2935","G",9.6125,-21.128,11.2,4.2,0,"Galaktyka typu Sb w gwiazdozbiorze Hydra."],["NGC2950","Galaktyka NGC 2950","G",9.7098,58.851,11.0,2.6,0,"Galaktyka typu S0 w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC2974","Galaktyka NGC 2974","G",9.7092,-3.699,10.9,3.5,0,"Galaktyka typu E w gwiazdozbiorze Sekstant."],["NGC2976","Galaktyka NGC 2976","G",9.7876,67.916,10.2,5.8,0,"Galaktyka typu Sc w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC2985","Galaktyka NGC 2985","G",9.8395,72.279,10.5,3.6,0,"Galaktyka typu Sab w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC2986","Galaktyka NGC 2986","G",9.7378,-21.278,10.6,4.8,0,"Galaktyka typu E w gwiazdozbiorze Hydra."],["M81","Galaktyka Bodego","G",9.9259,69.065,6.9,21.6,0,"Galaktyka typu Sab w gwiazdozbiorze Wielka Niedźwiedzica."],["M82","Galaktyka Cygaro","G",9.9313,69.679,8.3,11.0,0,"Galaktyka typu S? w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC3077","Galaktyka NGC 3077","G",10.0553,68.734,9.9,5.2,0,"Galaktyka typu S? w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC3079","Galaktyka NGC 3079","G",10.0327,55.68,10.7,8.2,0,"Galaktyka typu SBc w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC3091","Galaktyka NGC 3091","G",10.004,-19.637,11.0,3.7,0,"Galaktyka typu E w gwiazdozbiorze Hydra."],["NGC3115","Galaktyka Wrzeciono","G",10.0872,-7.719,9.1,7.1,0,"Galaktyka typu E-S0 w gwiazdozbiorze Sekstant."],["NGC3166","Galaktyka NGC 3166","G",10.2293,3.425,10.6,4.5,0,"Galaktyka typu S0-a w gwiazdozbiorze Sekstant."],["NGC3169","Galaktyka NGC 3169","G",10.2375,3.466,10.9,4.3,0,"Galaktyka typu Sa w gwiazdozbiorze Sekstant."],["NGC3184","Galaktyka NGC 3184","G",10.3047,41.424,9.8,7.4,0,"Galaktyka typu SABc w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC3189","Galaktyka NGC 3189","G",10.3016,21.832,11.1,3.6,0,"Galaktyka typu Sa w gwiazdozbiorze Lew."],["NGC3193","Galaktyka NGC 3193","G",10.3069,21.894,11.0,2.4,0,"Galaktyka typu E w gwiazdozbiorze Lew."],["NGC3198","Galaktyka NGC 3198","G",10.3319,45.55,10.4,6.5,0,"Galaktyka typu Sc w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC3242","Jupiter's Ghost Nebula","PN",10.4128,-18.642,7.7,0.4,0,"Mgławica planetarna w gwiazdozbiorze Hydra."],["NGC3245","Galaktyka NGC 3245","G",10.4551,28.507,10.8,3.6,0,"Galaktyka typu S0 w gwiazdozbiorze Mały Lew."],["NGC3344","Galaktyka NGC 3344","G",10.7253,24.922,10.0,6.7,0,"Galaktyka typu Sbc w gwiazdozbiorze Mały Lew."],["NGC3348","Galaktyka NGC 3348","G",10.7861,72.84,10.9,2.1,0,"Galaktyka typu E w gwiazdozbiorze Wielka Niedźwiedzica."],["M95","Galaktyka M95","G",10.7327,11.704,9.8,7.2,0,"Galaktyka typu Sb w gwiazdozbiorze Lew."],["NGC3359","Galaktyka NGC 3359","G",10.7769,63.224,10.6,4.1,0,"Galaktyka typu Sc w gwiazdozbiorze Wielka Niedźwiedzica."],["M96","Galaktyka M96","G",10.7794,11.82,9.2,8.3,0,"Galaktyka typu Sab w gwiazdozbiorze Lew."],["NGC3377","Galaktyka NGC 3377","G",10.7951,13.986,10.3,3.9,0,"Galaktyka typu E w gwiazdozbiorze Lew."],["M105","Galaktyka M105","G",10.7971,12.582,9.3,4.9,0,"Galaktyka typu E w gwiazdozbiorze Lew."],["NGC3384","Galaktyka NGC 3384","G",10.8047,12.629,10.0,5.2,0,"Galaktyka typu E-S0 w gwiazdozbiorze Lew."],["NGC3412","Galaktyka NGC 3412","G",10.8481,13.412,10.5,4.0,0,"Galaktyka typu S0 w gwiazdozbiorze Lew."],["NGC3414","Galaktyka NGC 3414","G",10.8545,27.975,11.1,2.7,0,"Galaktyka typu S0 w gwiazdozbiorze Mały Lew."],["NGC3423","Galaktyka NGC 3423","G",10.854,5.84,11.2,3.6,0,"Galaktyka typu Sc w gwiazdozbiorze Sekstant."],["NGC3432","Galaktyka NGC 3432","G",10.8753,36.619,11.3,7.4,0,"Galaktyka typu SBm w gwiazdozbiorze Mały Lew."],["NGC3486","Galaktyka NGC 3486","G",11.0066,28.975,10.6,5.8,0,"Galaktyka typu Sc w gwiazdozbiorze Mały Lew."],["NGC3489","Galaktyka NGC 3489","G",11.0052,13.901,10.2,3.4,0,"Galaktyka typu S0-a w gwiazdozbiorze Lew."],["NGC3507","Galaktyka NGC 3507","G",11.057,18.135,11.3,2.9,0,"Galaktyka typu SBb w gwiazdozbiorze Lew."],["NGC3511","Galaktyka NGC 3511","G",11.0566,-23.087,11.0,6.0,0,"Galaktyka typu SABc w gwiazdozbiorze Puchar."],["NGC3521","Galaktyka NGC 3521","G",11.0968,-0.036,9.1,8.3,0,"Galaktyka typu SABb w gwiazdozbiorze Lew."],["M108","Galaktyka M108","G",11.1919,55.674,10.1,4.0,0,"Galaktyka typu Sc w gwiazdozbiorze Wielka Niedźwiedzica."],["M97","Mgławica Sowa","PN",11.2466,55.019,9.9,3.6,0,"Mgławica planetarna w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC3593","Galaktyka NGC 3593","G",11.2436,12.818,10.9,4.7,0,"Galaktyka typu S0-a w gwiazdozbiorze Lew."],["NGC3607","Galaktyka NGC 3607","G",11.2818,18.052,10.0,4.6,0,"Galaktyka typu E-S0 w gwiazdozbiorze Lew."],["NGC3608","Galaktyka NGC 3608","G",11.283,18.149,10.6,3.2,0,"Galaktyka typu E w gwiazdozbiorze Lew."],["NGC3610","Galaktyka NGC 3610","G",11.307,58.786,10.8,2.4,0,"Galaktyka typu E w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC3613","Galaktyka NGC 3613","G",11.31,58.0,10.8,3.5,0,"Galaktyka typu E w gwiazdozbiorze Wielka Niedźwiedzica."],["M65","Galaktyka M65","G",11.3155,13.092,9.3,7.6,0,"Galaktyka typu Sa w gwiazdozbiorze Lew."],["NGC3626","Galaktyka NGC 3626","G",11.3344,18.357,11.0,2.9,0,"Galaktyka typu S0-a w gwiazdozbiorze Lew."],["M66","Galaktyka M66","G",11.3375,12.992,8.9,10.3,0,"Galaktyka typu Sb w gwiazdozbiorze Lew."],["NGC3628","Galaktyka NGC 3628","G",11.338,13.59,9.4,11.0,0,"Galaktyka typu SBb w gwiazdozbiorze Lew."],["NGC3631","Galaktyka NGC 3631","G",11.3508,53.17,10.4,3.7,0,"Galaktyka typu Sc w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC3640","Galaktyka NGC 3640","G",11.3519,3.235,10.4,4.3,0,"Galaktyka typu E w gwiazdozbiorze Lew."],["NGC3646","Galaktyka NGC 3646","G",11.362,20.17,11.2,3.1,0,"Galaktyka typu Sc w gwiazdozbiorze Lew."],["NGC3665","Galaktyka NGC 3665","G",11.4121,38.763,10.8,4.1,0,"Galaktyka typu S0 w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC3675","Galaktyka NGC 3675","G",11.4357,43.586,10.1,5.9,0,"Galaktyka typu Sb w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC3690B","Galaktyka NGC 3690B","G",11.476,58.563,10.9,2.4,0,"Galaktyka typu SBm w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC3705","Galaktyka NGC 3705","G",11.5021,9.277,11.0,4.3,0,"Galaktyka typu SABa w gwiazdozbiorze Lew."],["NGC3718","Galaktyka NGC 3718","G",11.543,53.068,10.7,4.7,0,"Galaktyka typu Sa w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC3726","Galaktyka NGC 3726","G",11.5559,47.029,10.5,5.3,0,"Galaktyka typu Sc w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC3810","Galaktyka NGC 3810","G",11.683,11.471,10.8,3.4,0,"Galaktyka typu Sc w gwiazdozbiorze Lew."],["NGC3877","Galaktyka NGC 3877","G",11.7688,47.494,11.0,5.4,0,"Galaktyka typu Sc w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC3887","Galaktyka NGC 3887","G",11.7846,-16.855,10.9,3.3,0,"Galaktyka typu Sbc w gwiazdozbiorze Puchar."],["NGC3892","Galaktyka NGC 3892","G",11.8003,-10.962,11.2,3.1,0,"Galaktyka typu S0-a w gwiazdozbiorze Puchar."],["NGC3893","Galaktyka NGC 3893","G",11.8106,48.711,10.6,2.7,0,"Galaktyka typu SABc w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC3898","Galaktyka NGC 3898","G",11.8209,56.084,10.7,3.5,0,"Galaktyka typu Sab w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC3938","Galaktyka NGC 3938","G",11.8804,44.121,10.4,3.5,0,"Galaktyka typu Sc w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC3941","Galaktyka NGC 3941","G",11.882,36.986,10.4,3.5,0,"Galaktyka typu S0 w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC3945","Galaktyka NGC 3945","G",11.8871,60.676,10.8,5.5,0,"Galaktyka typu S0-a w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC3949","Galaktyka NGC 3949","G",11.8949,47.859,10.9,2.3,0,"Galaktyka typu Sbc w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC3953","Galaktyka NGC 3953","G",11.8969,52.327,10.1,6.1,0,"Galaktyka typu Sbc w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC3962","Galaktyka NGC 3962","G",11.9111,-13.975,10.7,4.2,0,"Galaktyka typu E w gwiazdozbiorze Puchar."],["M109","Galaktyka M109","G",11.96,53.375,9.9,8.1,0,"Galaktyka typu Sbc w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC4026","Galaktyka NGC 4026","G",11.9903,50.962,10.8,4.4,0,"Galaktyka typu S0 w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC4027","Galaktyka NGC 4027","G",11.9917,-19.265,11.2,3.5,0,"Galaktyka typu SBd w gwiazdozbiorze Kruk."],["NGC4030","Galaktyka NGC 4030","G",12.0066,-1.1,10.5,3.8,0,"Galaktyka typu Sbc w gwiazdozbiorze Panna."],["NGC4036","Galaktyka NGC 4036","G",12.0241,61.896,10.8,4.8,0,"Galaktyka typu S0 w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC4038","Antennae Galaxies","G",12.0314,-18.868,10.2,5.4,0,"Galaktyka typu SBm w gwiazdozbiorze Kruk."],["NGC4039","Antennae Galaxies","G",12.0315,-18.886,10.2,5.4,0,"Galaktyka typu SBm w gwiazdozbiorze Kruk."],["NGC4041","Galaktyka NGC 4041","G",12.0367,62.137,11.1,2.6,0,"Galaktyka typu Sbc w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC4062","Galaktyka NGC 4062","G",12.0677,31.896,11.2,4.1,0,"Galaktyka typu SABc w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC4088","Galaktyka NGC 4088","G",12.0928,50.539,10.6,7.0,0,"Galaktyka typu SABc w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC4096","Galaktyka NGC 4096","G",12.1003,47.478,10.6,5.7,0,"Galaktyka typu SABc w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC4100","Galaktyka NGC 4100","G",12.1023,49.583,11.1,4.6,0,"Galaktyka typu Sbc w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC4125","Galaktyka NGC 4125","G",12.135,65.174,9.7,5.9,0,"Galaktyka typu E w gwiazdozbiorze Smok."],["NGC4136","Galaktyka NGC 4136","G",12.1549,29.928,11.1,2.3,0,"Galaktyka typu Sc w gwiazdozbiorze Warkocz Bereniki."],["NGC4145","Galaktyka NGC 4145","G",12.1671,39.884,11.2,4.6,0,"Galaktyka typu Scd w gwiazdozbiorze Psy Gończe."],["NGC4157","Galaktyka NGC 4157","G",12.1845,50.485,11.3,6.2,0,"Galaktyka typu SABb w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC4179","Galaktyka NGC 4179","G",12.2145,1.3,10.9,4.5,0,"Galaktyka typu S0 w gwiazdozbiorze Panna."],["M98","Galaktyka M98","G",12.2301,14.9,10.8,11.0,0,"Galaktyka typu SABb w gwiazdozbiorze Warkocz Bereniki."],["NGC4208","Galaktyka NGC 4208","G",12.2609,13.902,11.1,2.8,0,"Galaktyka typu Sc w gwiazdozbiorze Warkocz Bereniki."],["NGC4214","Galaktyka NGC 4214","G",12.2609,36.327,9.8,6.8,0,"Galaktyka typu I w gwiazdozbiorze Psy Gończe."],["NGC4216","Galaktyka NGC 4216","G",12.2651,13.149,9.9,7.8,0,"Galaktyka typu SABb w gwiazdozbiorze Panna."],["NGC4217","Galaktyka NGC 4217","G",12.2641,47.092,11.2,5.4,0,"Galaktyka typu Sb w gwiazdozbiorze Psy Gończe."],["NGC4236","Galaktyka NGC 4236","G",12.2784,69.463,9.8,23.5,0,"Galaktyka typu SBd w gwiazdozbiorze Smok."],["NGC4242","Galaktyka NGC 4242","G",12.2917,45.619,11.0,3.8,0,"Galaktyka typu Sd w gwiazdozbiorze Psy Gończe."],["NGC4244","Galaktyka NGC 4244","G",12.2916,37.807,10.2,16.2,0,"Galaktyka typu Sc w gwiazdozbiorze Psy Gończe."],["NGC4251","Galaktyka NGC 4251","G",12.3023,28.175,10.8,2.3,0,"Galaktyka typu S0 w gwiazdozbiorze Warkocz Bereniki."],["M99","Coma Pinwheel","G",12.3138,14.417,9.8,5.0,0,"Galaktyka typu Sc w gwiazdozbiorze Warkocz Bereniki."],["M106","Galaktyka M106","G",12.316,47.304,9.3,17.0,0,"Galaktyka typu Sbc w gwiazdozbiorze Psy Gończe."],["NGC4261","Galaktyka NGC 4261","G",12.3231,5.825,11.1,4.2,0,"Galaktyka typu E w gwiazdozbiorze Panna."],["NGC4267","Galaktyka NGC 4267","G",12.3292,12.798,10.9,2.5,0,"Galaktyka typu E-S0 w gwiazdozbiorze Panna."],["NGC4274","Galaktyka NGC 4274","G",12.3307,29.614,10.4,3.6,0,"Galaktyka typu SBab w gwiazdozbiorze Warkocz Bereniki."],["NGC4278","Galaktyka NGC 4278","G",12.3352,29.281,10.2,2.9,0,"Galaktyka typu E w gwiazdozbiorze Warkocz Bereniki."],["NGC4293","Galaktyka NGC 4293","G",12.3536,18.382,10.2,6.2,0,"Galaktyka typu S0-a w gwiazdozbiorze Warkocz Bereniki."],["M61","Galaktyka M61","G",12.3652,4.474,10.2,6.9,0,"Galaktyka typu Sbc w gwiazdozbiorze Panna."],["NGC4314","Galaktyka NGC 4314","G",12.3755,29.896,10.6,3.7,0,"Galaktyka typu Sa w gwiazdozbiorze Warkocz Bereniki."],["M100","Galaktyka M100","G",12.3819,15.822,9.5,6.1,0,"Galaktyka typu SABb w gwiazdozbiorze Warkocz Bereniki."],["NGC4340","Galaktyka NGC 4340","G",12.3931,16.722,11.2,2.8,0,"Galaktyka typu S0-a w gwiazdozbiorze Warkocz Bereniki."],["NGC4350","Galaktyka NGC 4350","G",12.3994,16.693,10.9,2.8,0,"Galaktyka typu S0 w gwiazdozbiorze Warkocz Bereniki."],["NGC4361","Mgławica planetarna NGC 4361","PN",12.4085,-18.785,10.9,1.1,0,"Mgławica planetarna w gwiazdozbiorze Kruk."],["NGC4365","Galaktyka NGC 4365","G",12.4079,7.318,9.4,5.1,0,"Galaktyka typu E w gwiazdozbiorze Panna."],["NGC4371","Galaktyka NGC 4371","G",12.4154,11.704,10.8,3.9,0,"Galaktyka typu S0-a w gwiazdozbiorze Panna."],["M84","Galaktyka M84","G",12.4177,12.887,9.8,7.4,0,"Galaktyka typu E w gwiazdozbiorze Panna."],["NGC4378","Galaktyka NGC 4378","G",12.4217,4.925,11.3,2.1,0,"Galaktyka typu Sa w gwiazdozbiorze Panna."],["NGC4380","Galaktyka NGC 4380","G",12.4228,10.017,11.3,3.4,0,"Galaktyka typu SABa w gwiazdozbiorze Panna."],["M85","Galaktyka M85","G",12.4234,18.192,9.1,7.0,0,"Galaktyka typu S0-a w gwiazdozbiorze Warkocz Bereniki."],["NGC4388","Galaktyka NGC 4388","G",12.4297,12.662,11.0,5.4,0,"Galaktyka typu SBb w gwiazdozbiorze Panna."],["NGC4394","Galaktyka NGC 4394","G",12.4321,18.214,11.0,3.5,0,"Galaktyka typu SBb w gwiazdozbiorze Warkocz Bereniki."],["NGC4395","Galaktyka NGC 4395","G",12.4302,33.547,10.3,4.2,0,"Galaktyka typu Sm w gwiazdozbiorze Psy Gończe."],["M86","Galaktyka M86","G",12.4366,12.946,8.9,11.5,0,"Galaktyka typu E w gwiazdozbiorze Panna."],["NGC4417","Galaktyka NGC 4417","G",12.4474,9.584,11.2,3.1,0,"Galaktyka typu S0 w gwiazdozbiorze Panna."],["NGC4419","Galaktyka NGC 4419","G",12.449,15.047,11.1,3.9,0,"Galaktyka typu Sa w gwiazdozbiorze Warkocz Bereniki."],["NGC4429","Galaktyka NGC 4429","G",12.4574,11.108,10.1,5.3,0,"Galaktyka typu S0-a w gwiazdozbiorze Panna."],["NGC4435","Eyes","G",12.4612,13.079,11.0,3.0,0,"Galaktyka typu S0 w gwiazdozbiorze Panna."],["NGC4438","Eyes","G",12.4627,13.009,10.9,9.2,0,"Galaktyka typu Sa w gwiazdozbiorze Panna."],["NGC4442","Galaktyka NGC 4442","G",12.4677,9.804,10.6,4.3,0,"Galaktyka typu S0 w gwiazdozbiorze Panna."],["NGC4449","Galaktyka NGC 4449","G",12.4697,44.094,9.6,4.7,0,"Galaktyka typu IB w gwiazdozbiorze Psy Gończe."],["NGC4450","Galaktyka NGC 4450","G",12.4749,17.085,10.9,5.5,0,"Galaktyka typu Sab w gwiazdozbiorze Warkocz Bereniki."],["NGC4457","Galaktyka NGC 4457","G",12.4831,3.571,10.6,2.8,0,"Galaktyka typu S0-a w gwiazdozbiorze Panna."],["NGC4459","Galaktyka NGC 4459","G",12.4833,13.978,10.2,4.2,0,"Galaktyka typu S0 w gwiazdozbiorze Warkocz Bereniki."],["NGC4461","Galaktyka NGC 4461","G",12.4842,13.184,11.0,3.6,0,"Galaktyka typu S0-a w gwiazdozbiorze Panna."],["NGC4469","Galaktyka NGC 4469","G",12.4911,8.75,11.0,2.9,0,"Galaktyka typu S0-a w gwiazdozbiorze Panna."],["M49","Galaktyka M49","G",12.4963,8.0,8.3,10.2,0,"Galaktyka typu E w gwiazdozbiorze Panna."],["NGC4473","Galaktyka NGC 4473","G",12.4969,13.429,10.1,4.3,0,"Galaktyka typu E w gwiazdozbiorze Warkocz Bereniki."],["NGC4477","Galaktyka NGC 4477","G",12.5006,13.637,10.3,3.7,0,"Galaktyka typu S0 w gwiazdozbiorze Warkocz Bereniki."],["M87","Virgo Galaxy","G",12.5137,12.391,9.0,7.1,0,"Galaktyka typu E w gwiazdozbiorze Panna."],["NGC4490","Cocoon Galaxy","G",12.5101,41.644,9.7,6.7,0,"Galaktyka typu SBcd w gwiazdozbiorze Psy Gończe."],["NGC4494","Galaktyka NGC 4494","G",12.5234,25.775,9.8,4.3,0,"Galaktyka typu E w gwiazdozbiorze Warkocz Bereniki."],["M88","Galaktyka M88","G",12.5331,14.42,10.3,8.7,0,"Galaktyka typu Sb w gwiazdozbiorze Warkocz Bereniki."],["NGC4503","Galaktyka NGC 4503","G",12.5351,11.176,11.0,3.5,0,"Galaktyka typu S0 w gwiazdozbiorze Panna."],["NGC4517","Galaktyka NGC 4517","G",12.546,0.115,10.5,9.0,0,"Galaktyka typu Sc w gwiazdozbiorze Panna."],["NGC4526","Galaktyka NGC 4526","G",12.5675,7.7,9.6,9.6,0,"Galaktyka typu S0 w gwiazdozbiorze Panna."],["NGC4527","Galaktyka NGC 4527","G",12.569,2.654,10.5,6.3,0,"Galaktyka typu SABb w gwiazdozbiorze Panna."],["NGC4535","Galaktyka NGC 4535","G",12.5723,8.198,9.9,8.2,0,"Galaktyka typu Sc w gwiazdozbiorze Panna."],["NGC4536","Galaktyka NGC 4536","G",12.5742,2.188,10.5,7.1,0,"Galaktyka typu SABb w gwiazdozbiorze Panna."],["NGC4546","Galaktyka NGC 4546","G",12.5915,-3.793,10.6,3.2,0,"Galaktyka typu E-S0 w gwiazdozbiorze Panna."],["M91","Galaktyka M91","G",12.5907,14.496,11.0,5.5,0,"Galaktyka typu Sb w gwiazdozbiorze Warkocz Bereniki."],["M89","Galaktyka M89","G",12.5944,12.556,10.1,8.1,0,"Galaktyka typu E w gwiazdozbiorze Panna."],["NGC4559","Galaktyka NGC 4559","G",12.5993,27.96,9.9,10.6,0,"Galaktyka typu Sc w gwiazdozbiorze Warkocz Bereniki."],["NGC4564","Galaktyka NGC 4564","G",12.6075,11.439,11.3,3.1,0,"Galaktyka typu E w gwiazdozbiorze Panna."],["NGC4565","Galaktyka Igła","G",12.6058,25.988,10.9,16.8,0,"Galaktyka typu Sb w gwiazdozbiorze Warkocz Bereniki."],["NGC4568","Butterfly Galaxies","G",12.6095,11.239,10.8,4.3,0,"Galaktyka typu Sbc w gwiazdozbiorze Panna."],["M90","Galaktyka M90","G",12.6138,13.163,9.5,9.1,0,"Galaktyka typu Sab w gwiazdozbiorze Panna."],["NGC4570","Galaktyka NGC 4570","G",12.6148,7.247,11.1,3.9,0,"Galaktyka typu S0 w gwiazdozbiorze Panna."],["NGC4571","Galaktyka NGC 4571","G",12.6157,14.217,11.3,3.6,0,"Galaktyka typu Sc w gwiazdozbiorze Warkocz Bereniki."],["M58","Galaktyka M58","G",12.6288,11.818,10.3,5.0,0,"Galaktyka typu Sb w gwiazdozbiorze Panna."],["NGC4589","Galaktyka NGC 4589","G",12.6236,74.192,10.7,2.9,0,"Galaktyka typu E w gwiazdozbiorze Smok."],["M104","Galaktyka Sombrero","G",12.6665,-11.623,8.6,8.4,0,"Galaktyka typu Sa w gwiazdozbiorze Panna."],["NGC4596","Galaktyka NGC 4596","G",12.6655,10.176,10.5,3.9,0,"Galaktyka typu S0-a w gwiazdozbiorze Panna."],["NGC4605","Galaktyka NGC 4605","G",12.6665,61.609,10.3,5.9,0,"Galaktyka typu SBc w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC4608","Galaktyka NGC 4608","G",12.687,10.156,11.1,2.9,0,"Galaktyka typu S0 w gwiazdozbiorze Panna."],["NGC4612","Galaktyka NGC 4612","G",12.6924,7.315,11.3,2.6,0,"Galaktyka typu S0 w gwiazdozbiorze Panna."],["NGC4618","Galaktyka NGC 4618","G",12.6925,41.151,10.8,3.6,0,"Galaktyka typu SBm w gwiazdozbiorze Psy Gończe."],["M59","Galaktyka M59","G",12.7006,11.647,9.6,4.5,0,"Galaktyka typu E w gwiazdozbiorze Panna."],["NGC4631","Galaktyka Wieloryb","G",12.7022,32.541,9.2,14.4,0,"Galaktyka typu SBcd w gwiazdozbiorze Psy Gończe."],["NGC4636","Galaktyka NGC 4636","G",12.7138,2.688,10.0,6.3,0,"Galaktyka typu E w gwiazdozbiorze Panna."],["NGC4638","Galaktyka NGC 4638","G",12.7132,11.443,11.1,2.3,0,"Galaktyka typu E-S0 w gwiazdozbiorze Panna."],["NGC4643","Galaktyka NGC 4643","G",12.7223,1.978,10.7,2.2,0,"Galaktyka typu S0-a w gwiazdozbiorze Panna."],["M60","Galaktyka M60","G",12.7278,11.553,8.8,6.8,0,"Galaktyka typu E w gwiazdozbiorze Panna."],["NGC4651","Umbrella Galaxy","G",12.7285,16.393,10.8,3.9,0,"Galaktyka typu Sc w gwiazdozbiorze Warkocz Bereniki."],["NGC4654","Galaktyka NGC 4654","G",12.7324,13.127,10.5,4.7,0,"Galaktyka typu Sc w gwiazdozbiorze Panna."],["NGC4656 NED01","Galaktyka NGC 4656 NED01","G",12.7327,32.17,10.5,6.5,0,"Galaktyka typu SBm w gwiazdozbiorze Psy Gończe."],["NGC4660","Galaktyka NGC 4660","G",12.7422,11.191,11.3,2.1,0,"Galaktyka typu E w gwiazdozbiorze Panna."],["NGC4664","Galaktyka NGC 4664","G",12.7517,3.056,10.5,4.5,0,"Galaktyka typu S0-a w gwiazdozbiorze Panna."],["NGC4666","Galaktyka NGC 4666","G",12.7524,-0.462,10.8,5.0,0,"Galaktyka typu SABc w gwiazdozbiorze Panna."],["NGC4689","Galaktyka NGC 4689","G",12.796,13.763,10.9,3.8,0,"Galaktyka typu Sc w gwiazdozbiorze Warkocz Bereniki."],["NGC4691","Galaktyka NGC 4691","G",12.8038,-3.333,11.0,3.0,0,"Galaktyka typu S0-a w gwiazdozbiorze Panna."],["NGC4697","Galaktyka NGC 4697","G",12.81,-5.801,9.4,7.1,0,"Galaktyka typu E w gwiazdozbiorze Panna."],["NGC4698","Galaktyka NGC 4698","G",12.8064,8.487,10.7,3.8,0,"Galaktyka typu Sab w gwiazdozbiorze Panna."],["NGC4699","Galaktyka NGC 4699","G",12.8173,-8.665,9.5,4.0,0,"Galaktyka typu SABb w gwiazdozbiorze Panna."],["NGC4710","Galaktyka NGC 4710","G",12.8275,15.165,10.7,4.4,0,"Galaktyka typu S0-a w gwiazdozbiorze Warkocz Bereniki."],["NGC4725","Galaktyka NGC 4725","G",12.8407,25.501,9.4,9.7,0,"Galaktyka typu SABa w gwiazdozbiorze Warkocz Bereniki."],["M94","Galaktyka M94","G",12.8481,41.12,8.2,7.7,0,"Galaktyka typu SABa w gwiazdozbiorze Psy Gończe."],["NGC4742","Galaktyka NGC 4742","G",12.8633,-10.455,11.2,2.1,0,"Galaktyka typu E w gwiazdozbiorze Panna."],["NGC4753","Galaktyka NGC 4753","G",12.8728,-1.2,9.7,6.5,0,"Galaktyka typu S0-a w gwiazdozbiorze Panna."],["NGC4754","Galaktyka NGC 4754","G",12.8715,11.314,10.5,4.2,0,"Galaktyka typu S0 w gwiazdozbiorze Panna."],["NGC4762","Galaktyka NGC 4762","G",12.8822,11.231,10.2,8.3,0,"Galaktyka typu S0 w gwiazdozbiorze Panna."],["M64","Galaktyka Czarne Oko","G",12.9455,21.683,8.5,10.5,0,"Galaktyka typu SABa w gwiazdozbiorze Warkocz Bereniki."],["NGC4845","Galaktyka NGC 4845","G",12.967,1.576,11.0,5.5,0,"Galaktyka typu SABa w gwiazdozbiorze Panna."],["NGC4856","Galaktyka NGC 4856","G",12.9892,-15.042,10.6,4.2,0,"Galaktyka typu S0-a w gwiazdozbiorze Panna."],["NGC4866","Galaktyka NGC 4866","G",12.9909,14.171,11.1,5.8,0,"Galaktyka typu S0-a w gwiazdozbiorze Panna."],["NGC4902","Galaktyka NGC 4902","G",13.0166,-14.514,11.3,2.6,0,"Galaktyka typu Sb w gwiazdozbiorze Panna."],["NGC4941","Galaktyka NGC 4941","G",13.0703,-5.552,11.3,3.3,0,"Galaktyka typu SABa w gwiazdozbiorze Panna."],["NGC4958","Galaktyka NGC 4958","G",13.0969,-8.02,10.6,4.8,0,"Galaktyka typu S0 w gwiazdozbiorze Panna."],["NGC4984","Galaktyka NGC 4984","G",13.1492,-15.516,11.0,3.4,0,"Galaktyka typu S0-a w gwiazdozbiorze Panna."],["NGC4995","Galaktyka NGC 4995","G",13.1613,-7.833,11.1,2.4,0,"Galaktyka typu SABb w gwiazdozbiorze Panna."],["NGC5005","Galaktyka NGC 5005","G",13.1823,37.059,10.7,4.8,0,"Galaktyka typu SABb w gwiazdozbiorze Psy Gończe."],["NGC5018","Galaktyka NGC 5018","G",13.217,-19.518,10.8,3.5,0,"Galaktyka typu E w gwiazdozbiorze Panna."],["M53","Gromada kulista M53","GC",13.2153,18.169,7.8,9.0,0,"Gromada kulista w gwiazdozbiorze Warkocz Bereniki."],["NGC5033","Galaktyka NGC 5033","G",13.2243,36.594,10.7,9.8,0,"Galaktyka typu Sc w gwiazdozbiorze Psy Gończe."],["NGC5044","Galaktyka NGC 5044","G",13.2567,-16.386,10.8,3.7,0,"Galaktyka typu E w gwiazdozbiorze Panna."],["NGC5053","Gromada kulista NGC 5053","GC",13.2742,17.698,10.0,4.8,0,"Gromada kulista w gwiazdozbiorze Warkocz Bereniki."],["NGC5054","Galaktyka NGC 5054","G",13.2829,-16.635,10.8,5.0,0,"Galaktyka typu Sbc w gwiazdozbiorze Panna."],["M63","Galaktyka Słonecznik","G",13.2637,42.029,8.6,11.8,0,"Galaktyka typu Sbc w gwiazdozbiorze Psy Gończe."],["NGC5068","Galaktyka NGC 5068","G",13.3152,-21.039,10.1,7.5,0,"Galaktyka typu Sc w gwiazdozbiorze Panna."],["NGC5084","Galaktyka NGC 5084","G",13.338,-21.828,10.5,9.9,0,"Galaktyka typu S0 w gwiazdozbiorze Panna."],["NGC5087","Galaktyka NGC 5087","G",13.3403,-20.611,11.1,3.0,0,"Galaktyka typu E-S0 w gwiazdozbiorze Panna."],["NGC5170","Galaktyka NGC 5170","G",13.4969,-17.966,11.2,8.0,0,"Galaktyka typu Sc w gwiazdozbiorze Panna."],["M51","Galaktyka Wir","G",13.498,47.195,8.4,13.7,0,"Galaktyka typu SABb w gwiazdozbiorze Psy Gończe."],["NGC5195","Galaktyka NGC 5195","G",13.4999,47.266,9.6,5.5,0,"Galaktyka typu SBa w gwiazdozbiorze Psy Gończe."],["NGC5247","Galaktyka NGC 5247","G",13.6342,-17.884,10.4,5.3,0,"Galaktyka typu SABb w gwiazdozbiorze Panna."],["NGC5248","Galaktyka NGC 5248","G",13.6256,8.885,10.0,4.1,0,"Galaktyka typu SABb w gwiazdozbiorze Wolarz."],["M3","Gromada kulista M3","GC",13.7031,28.375,6.4,16.2,0,"Gromada kulista w gwiazdozbiorze Psy Gończe."],["NGC5322","Galaktyka NGC 5322","G",13.8209,60.191,10.1,5.6,0,"Galaktyka typu E w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC5353","Galaktyka NGC 5353","G",13.8907,40.283,11.0,2.4,0,"Galaktyka typu S0 w gwiazdozbiorze Psy Gończe."],["NGC5363","Galaktyka NGC 5363","G",13.9353,5.255,10.2,4.2,0,"Galaktyka typu S0-a w gwiazdozbiorze Panna."],["NGC5364","Galaktyka NGC 5364","G",13.9367,5.014,10.5,3.8,0,"Galaktyka typu Sbc w gwiazdozbiorze Panna."],["NGC5377","Galaktyka NGC 5377","G",13.938,47.236,11.3,3.6,0,"Galaktyka typu Sa w gwiazdozbiorze Psy Gończe."],["M101","Galaktyka M101","G",14.0535,54.349,7.9,24.0,0,"Galaktyka typu SABc w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC5466","Gromada kulista NGC 5466","GC",14.0909,28.535,9.7,6.6,0,"Gromada kulista w gwiazdozbiorze Wolarz."],["NGC5474","Galaktyka NGC 5474","G",14.0838,53.662,11.0,2.4,0,"Galaktyka typu Sc w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC5557","Galaktyka NGC 5557","G",14.3071,36.494,11.0,2.3,0,"Galaktyka typu E w gwiazdozbiorze Wolarz."],["NGC5566","Galaktyka NGC 5566","G",14.3389,3.934,10.5,5.4,0,"Galaktyka typu SBab w gwiazdozbiorze Panna."],["NGC5576","Galaktyka NGC 5576","G",14.351,3.271,10.9,2.8,0,"Galaktyka typu E w gwiazdozbiorze Panna."],["NGC5585","Galaktyka NGC 5585","G",14.3301,56.729,11.0,4.3,0,"Galaktyka typu SABc w gwiazdozbiorze Wielka Niedźwiedzica."],["NGC5676","Galaktyka NGC 5676","G",14.5463,49.458,11.2,3.6,0,"Galaktyka typu Sc w gwiazdozbiorze Wolarz."],["NGC5701","Galaktyka NGC 5701","G",14.6531,5.363,11.2,2.0,0,"Galaktyka typu S0-a w gwiazdozbiorze Panna."],["NGC5746","Galaktyka NGC 5746","G",14.7489,1.955,10.6,7.2,0,"Galaktyka typu Sb w gwiazdozbiorze Panna."],["NGC5792","Galaktyka NGC 5792","G",14.973,-1.091,11.3,3.5,0,"Galaktyka typu Sb w gwiazdozbiorze Waga."],["NGC5812","Galaktyka NGC 5812","G",15.0155,-7.457,11.2,2.7,0,"Galaktyka typu E w gwiazdozbiorze Waga."],["NGC5813","Galaktyka NGC 5813","G",15.0198,1.702,10.5,4.1,0,"Galaktyka typu E w gwiazdozbiorze Panna."],["NGC5838","Galaktyka NGC 5838","G",15.0906,2.099,10.8,3.9,0,"Galaktyka typu E-S0 w gwiazdozbiorze Panna."],["NGC5846","Galaktyka NGC 5846","G",15.1081,1.606,10.2,4.3,0,"Galaktyka typu E w gwiazdozbiorze Panna."],["NGC5850","Galaktyka NGC 5850","G",15.1188,1.544,11.0,3.4,0,"Galaktyka typu Sb w gwiazdozbiorze Panna."],["NGC5866","Galaktyka NGC 5866","G",15.1082,55.763,9.9,6.3,0,"Galaktyka typu S0-a w gwiazdozbiorze Smok."],["NGC5897","Gromada kulista NGC 5897","GC",15.2901,-21.01,8.5,9.9,0,"Gromada kulista w gwiazdozbiorze Waga."],["NGC5903","Galaktyka NGC 5903","G",15.3101,-24.069,11.3,3.0,0,"Galaktyka typu E w gwiazdozbiorze Waga."],["M5","Gromada kulista M5","GC",15.3094,2.083,6.0,15.0,0,"Gromada kulista w gwiazdozbiorze Wąż."],["NGC5907","Galaktyka NGC 5907","G",15.2649,56.329,10.4,11.3,0,"Galaktyka typu SABc w gwiazdozbiorze Smok."],["NGC5921","Galaktyka NGC 5921","G",15.3657,5.071,11.0,3.0,0,"Galaktyka typu Sbc w gwiazdozbiorze Wąż."],["NGC5982","Galaktyka NGC 5982","G",15.6444,59.356,11.1,3.1,0,"Galaktyka typu E w gwiazdozbiorze Smok."],["NGC6015","Galaktyka NGC 6015","G",15.857,62.31,11.2,5.8,0,"Galaktyka typu Sc w gwiazdozbiorze Smok."],["M80","Gromada kulista M80","GC",16.284,-22.975,7.3,5.7,0,"Gromada kulista w gwiazdozbiorze Skorpion."],["M107","Gromada kulista M107","GC",16.5422,-13.054,7.9,7.8,0,"Gromada kulista w gwiazdozbiorze Wężownik."],["M13","Wielka Gromada w Herkulesie","GC",16.6949,36.461,5.8,16.5,0,"Gromada kulista w gwiazdozbiorze Herkules."],["M12","Gromada kulista M12","GC",16.7874,-1.948,6.1,11.1,0,"Gromada kulista w gwiazdozbiorze Wężownik."],["NGC6229","Gromada kulista NGC 6229","GC",16.783,47.528,9.9,4.8,0,"Gromada kulista w gwiazdozbiorze Herkules."],["NGC6235","Gromada kulista NGC 6235","GC",16.8904,-22.177,7.2,4.2,0,"Gromada kulista w gwiazdozbiorze Wężownik."],["M10","Gromada kulista M10","GC",16.9525,-4.099,5.0,9.3,0,"Gromada kulista w gwiazdozbiorze Wężownik."],["NGC6284","Gromada kulista NGC 6284","GC",17.0747,-24.764,7.4,6.6,0,"Gromada kulista w gwiazdozbiorze Wężownik."],["NGC6309","Box Nebula","PN",17.2345,-12.911,11.5,0.3,0,"Mgławica planetarna w gwiazdozbiorze Wężownik."],["M9","Gromada kulista M9","GC",17.3199,-18.516,8.4,6.9,0,"Gromada kulista w gwiazdozbiorze Wężownik."],["NGC6340","Galaktyka NGC 6340","G",17.1736,72.304,11.1,3.0,0,"Galaktyka typu S0-a w gwiazdozbiorze Smok."],["M92","Gromada kulista M92","GC",17.2854,43.137,6.5,14.4,0,"Gromada kulista w gwiazdozbiorze Herkules."],["NGC6356","Gromada kulista NGC 6356","GC",17.3931,-17.813,7.4,5.4,0,"Gromada kulista w gwiazdozbiorze Wężownik."],["NGC6369","Little Ghost Nebula","PN",17.489,-23.759,11.4,0.6,0,"Mgławica planetarna w gwiazdozbiorze Wężownik."],["NGC6384","Galaktyka NGC 6384","G",17.5401,7.06,10.6,2.5,0,"Galaktyka typu Sbc w gwiazdozbiorze Wężownik."],["M14","Gromada kulista M14","GC",17.6267,-3.246,5.7,9.9,0,"Gromada kulista w gwiazdozbiorze Wężownik."],["NGC6445","Little Gem","PN",17.8209,-20.009,11.2,0.6,0,"Mgławica planetarna w gwiazdozbiorze Strzelec."],["NGC6469","Gromada otwarta NGC 6469","OC",17.8867,-22.275,8.2,9.0,0,"Gromada otwarta w gwiazdozbiorze Strzelec."],["M23","Gromada otwarta M23","OC",17.9513,-18.985,5.5,16.8,0,"Gromada otwarta w gwiazdozbiorze Strzelec."],["NGC6503","Galaktyka NGC 6503","G",17.824,70.144,10.1,5.9,0,"Galaktyka typu Sc w gwiazdozbiorze Smok."],["M20","Mgławica Trójlistna","EN",18.045,-22.972,8.5,28.0,0,"Mgławica emisyjna w gwiazdozbiorze Strzelec."],["M8","Mgławica Laguna","EN",18.0615,-24.38,5.8,45.0,0,"Mgławica emisyjna w gwiazdozbiorze Strzelec."],["NGC6526","Mgławica emisyjna NGC 6526","EN",18.0684,-24.442,null,40.0,0,"Mgławica emisyjna w gwiazdozbiorze Strzelec."],["NGC6530","Mgławica emisyjna NGC 6530","EN",18.0753,-24.358,4.6,6.0,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Strzelec."],["M21","Gromada otwarta M21","OC",18.0704,-22.49,5.9,6.0,0,"Gromada otwarta w gwiazdozbiorze Strzelec."],["NGC6535","Gromada kulista NGC 6535","GC",18.0641,-0.297,9.8,3.6,0,"Gromada kulista w gwiazdozbiorze Wąż."],["NGC6537","Red Spider Nebula","PN",18.087,-19.843,11.6,0.2,0,"Mgławica planetarna w gwiazdozbiorze Strzelec."],["NGC6543","Mgławica Kocie Oko","PN",17.9759,66.633,9.0,0.9,0,"Mgławica planetarna w gwiazdozbiorze Smok."],["NGC6544","Gromada kulista NGC 6544","GC",18.1222,-24.998,9.9,6.0,0,"Gromada kulista w gwiazdozbiorze Strzelec."],["NGC6546","Gromada otwarta NGC 6546","OC",18.1229,-23.296,8.0,6.9,0,"Gromada otwarta w gwiazdozbiorze Strzelec."],["NGC6559","Mgławica emisyjna NGC 6559","EN",18.1658,-24.106,null,15.0,0,"Mgławica emisyjna w gwiazdozbiorze Strzelec."],["NGC6568","Gromada otwarta NGC 6568","OC",18.2123,-21.628,8.6,7.8,0,"Gromada otwarta w gwiazdozbiorze Strzelec."],["NGC6589","Mgławica emisyjna NGC 6589","EN",18.282,-19.777,9.7,4.0,0,"Mgławica emisyjna w gwiazdozbiorze Strzelec."],["NGC6590","Mgławica refleksyjna NGC 6590","RN",18.2847,-19.866,9.0,4.0,0,"Mgławica refleksyjna w gwiazdozbiorze Strzelec."],["NGC6605","Gromada otwarta NGC 6605","OC",18.2727,-15.015,6.0,6.3,0,"Gromada otwarta w gwiazdozbiorze Wąż."],["M16","Mgławica Orzeł","EN",18.3134,-13.807,6.0,120.0,0,"Mgławica emisyjna w gwiazdozbiorze Wąż."],["M18","Gromada otwarta M18","OC",18.3329,-17.102,6.9,6.0,0,"Gromada otwarta w gwiazdozbiorze Strzelec."],["M17","Checkmark Nebula","EN",18.3464,-16.172,7.0,12.6,0,"Mgławica emisyjna w gwiazdozbiorze Strzelec."],["NGC6625","Gromada otwarta NGC 6625","OC",18.3798,-11.955,9.0,6.0,0,"Gromada otwarta w gwiazdozbiorze Tarcza."],["M28","Gromada kulista M28","GC",18.4091,-24.87,6.9,5.1,0,"Gromada kulista w gwiazdozbiorze Strzelec."],["NGC6633","Gromada otwarta NGC 6633","OC",18.4542,6.508,4.6,12.0,0,"Gromada otwarta w gwiazdozbiorze Wężownik."],["NGC6643","Galaktyka NGC 6643","G",18.3296,74.568,11.1,3.3,0,"Galaktyka typu Sc w gwiazdozbiorze Smok."],["NGC6645","Gromada otwarta NGC 6645","OC",18.5439,-16.884,8.5,5.4,0,"Gromada otwarta w gwiazdozbiorze Strzelec."],["NGC6649","Gromada otwarta NGC 6649","OC",18.5578,-10.403,8.9,5.6,0,"Gromada otwarta w gwiazdozbiorze Tarcza."],["M22","Gromada kulista M22","GC",18.6067,-23.903,5.1,12.6,0,"Gromada kulista w gwiazdozbiorze Strzelec."],["NGC6664","Gromada otwarta NGC 6664","OC",18.6093,-8.221,7.8,6.0,0,"Gromada otwarta w gwiazdozbiorze Tarcza."],["M26","Gromada otwarta M26","OC",18.7552,-9.384,8.9,6.0,0,"Gromada otwarta w gwiazdozbiorze Tarcza."],["M11","Amas de l'Ecu de Sobieski","OC",18.8517,-6.27,5.8,9.0,0,"Gromada otwarta w gwiazdozbiorze Tarcza."],["NGC6709","Gromada otwarta NGC 6709","OC",18.8553,10.319,6.7,8.7,0,"Gromada otwarta w gwiazdozbiorze Orzeł."],["NGC6716","Gromada otwarta NGC 6716","OC",18.9095,-19.901,7.5,7.2,0,"Gromada otwarta w gwiazdozbiorze Strzelec."],["M57","Mgławica Pierścień","PN",18.8931,33.029,8.8,1.3,0,"Mgławica planetarna w gwiazdozbiorze Lutnia."],["NGC6738","Gromada otwarta NGC 6738","OC",19.0227,11.616,8.3,5.4,0,"Gromada otwarta (asocjacja gwiazd) w gwiazdozbiorze Orzeł."],["NGC6741","Phantom Streak Nebula","PN",19.0436,-0.449,11.5,0.1,0,"Mgławica planetarna w gwiazdozbiorze Orzeł."],["NGC6743","Gromada otwarta NGC 6743","OC",19.0224,29.277,7.4,6.9,0,"Gromada otwarta w gwiazdozbiorze Lutnia."],["NGC6755","Gromada otwarta NGC 6755","OC",19.1303,4.266,7.5,6.0,0,"Gromada otwarta w gwiazdozbiorze Orzeł."],["NGC6760","Gromada kulista NGC 6760","GC",19.1867,1.03,9.8,5.4,0,"Gromada kulista w gwiazdozbiorze Orzeł."],["M56","Gromada kulista M56","GC",19.2765,30.184,8.4,5.8,0,"Gromada kulista w gwiazdozbiorze Lutnia."],["NGC6781","Mgławica planetarna NGC 6781","PN",19.3079,6.54,11.4,1.8,0,"Mgławica planetarna w gwiazdozbiorze Orzeł."],["NGC6791","Gromada otwarta NGC 6791","OC",19.3481,37.772,9.5,6.3,0,"Gromada otwarta w gwiazdozbiorze Lutnia."],["NGC6802","Gromada otwarta NGC 6802","OC",19.5097,20.261,8.8,4.5,0,"Gromada otwarta w gwiazdozbiorze Lisek."],["NGC6811","Gromada otwarta NGC 6811","OC",19.6216,46.389,6.8,7.2,0,"Gromada otwarta w gwiazdozbiorze Łabędź."],["NGC6818","Little Gem Nebula","PN",19.7327,-14.153,9.3,0.8,0,"Mgławica planetarna w gwiazdozbiorze Strzelec."],["NGC6819","Foxhead Cluster","OC",19.6884,40.187,7.3,6.9,0,"Gromada otwarta w gwiazdozbiorze Łabędź."],["NGC6822","Barnard's Galaxy","G",19.7494,-14.803,10.1,17.4,0,"Galaktyka typu IB w gwiazdozbiorze Strzelec."],["NGC6823","Mgławica emisyjna NGC 6823","EN",19.7194,23.3,7.1,6.0,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Lisek."],["NGC6826","Mrugająca Mgławica","PN",19.7467,50.525,9.4,0.4,0,"Mgławica planetarna w gwiazdozbiorze Łabędź."],["NGC6830","Gromada otwarta NGC 6830","OC",19.8499,23.1,7.9,4.2,0,"Gromada otwarta w gwiazdozbiorze Lisek."],["NGC6834","Gromada otwarta NGC 6834","OC",19.8702,29.408,7.8,4.5,0,"Gromada otwarta w gwiazdozbiorze Łabędź."],["M71","Gromada kulista M71","GC",19.8961,18.778,8.2,6.9,0,"Gromada kulista w gwiazdozbiorze Strzała."],["NGC6847","Mgławica emisyjna NGC 6847","EN",19.9438,30.213,null,10.0,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Łabędź."],["M27","Mgławica Hantle","PN",19.9934,22.721,7.4,6.7,0,"Mgławica planetarna w gwiazdozbiorze Lisek."],["M75","Gromada kulista M75","GC",20.1013,-21.922,8.3,3.6,0,"Gromada kulista w gwiazdozbiorze Strzelec."],["NGC6866","Gromada otwarta NGC 6866","OC",20.0653,44.159,7.6,5.1,0,"Gromada otwarta w gwiazdozbiorze Łabędź."],["NGC6871","Gromada otwarta NGC 6871","OC",20.0998,35.777,5.2,9.3,0,"Gromada otwarta w gwiazdozbiorze Łabędź."],["NGC6883","Gromada otwarta NGC 6883","OC",20.1888,35.832,8.0,4.5,0,"Gromada otwarta w gwiazdozbiorze Łabędź."],["NGC6888","Mgławica Półksiężyc","EN",20.2018,38.355,6.6,20.0,0,"Mgławica emisyjna w gwiazdozbiorze Łabędź."],["NGC6905","Blue Flash Nebula","PN",20.3731,20.105,11.1,0.7,0,"Mgławica planetarna w gwiazdozbiorze Delfin."],["NGC6907","Galaktyka NGC 6907","G",20.4185,-24.809,11.2,3.3,0,"Galaktyka typu Sbc w gwiazdozbiorze Koziorożec."],["NGC6910","Gromada otwarta NGC 6910","OC",20.3867,40.779,7.4,6.3,0,"Gromada otwarta w gwiazdozbiorze Łabędź."],["M29","Gromada otwarta M29","OC",20.3994,38.508,6.6,3.6,0,"Gromada otwarta w gwiazdozbiorze Łabędź."],["NGC6914","Mgławica refleksyjna NGC 6914","RN",20.412,42.483,null,3.0,0,"Mgławica refleksyjna w gwiazdozbiorze Łabędź."],["NGC6939","Gromada otwarta NGC 6939","OC",20.525,60.662,7.8,12.0,0,"Gromada otwarta w gwiazdozbiorze Cefeusz."],["NGC6940","Gromada otwarta NGC 6940","OC",20.5741,28.283,6.3,10.8,0,"Gromada otwarta w gwiazdozbiorze Lisek."],["NGC6946","Galaktyka Fajerwerki","G",20.5812,60.154,9.1,11.4,0,"Galaktyka typu SABc w gwiazdozbiorze Łabędź."],["NGC6960","Mgławica Welon","SNR",20.7662,30.595,6.2,210.0,0,"Pozostałość supernowej w gwiazdozbiorze Łabędź."],["NGC6979","Pozostałość supernowej NGC 6979","SNR",20.8411,32.026,null,7.0,0,"Pozostałość supernowej w gwiazdozbiorze Łabędź."],["M72","Gromada kulista M72","GC",20.8911,-12.537,9.0,4.5,0,"Gromada kulista w gwiazdozbiorze Wodnik."],["NGC6992","Eastern Veil","SNR",20.9386,31.743,6.2,60.0,0,"Pozostałość supernowej w gwiazdozbiorze Łabędź."],["NGC6995","Eastern Veil","SNR",20.953,31.235,6.2,12.0,0,"Pozostałość supernowej w gwiazdozbiorze Łabędź."],["NGC6997","Mgławica emisyjna NGC 6997","EN",20.9443,44.632,10.0,6.9,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Łabędź."],["NGC7000","Mgławica Ameryka Północna","EN",20.9881,44.529,3.2,120.0,0,"Mgławica emisyjna w gwiazdozbiorze Łabędź."],["NGC7008","Mgławica planetarna NGC 7008","PN",21.0091,54.543,10.7,1.4,0,"Mgławica planetarna w gwiazdozbiorze Łabędź."],["NGC7009","Mgławica Saturn","PN",21.0697,-11.363,8.0,0.7,0,"Mgławica planetarna w gwiazdozbiorze Wodnik."],["NGC7013","Galaktyka NGC 7013","G",21.0593,29.897,11.3,4.2,0,"Galaktyka typu Sa w gwiazdozbiorze Łabędź."],["NGC7023","Mgławica Irys","EN",21.0266,68.17,6.4,10.0,0,"Mgławica emisyjna w gwiazdozbiorze Cefeusz."],["NGC7039","Gromada otwarta NGC 7039","OC",21.1799,45.622,7.6,7.8,0,"Gromada otwarta w gwiazdozbiorze Łabędź."],["NGC7063","Gromada otwarta NGC 7063","OC",21.406,36.488,7.0,6.3,0,"Gromada otwarta w gwiazdozbiorze Łabędź."],["M15","Gromada kulista M15","GC",21.4995,12.167,6.3,11.1,0,"Gromada kulista w gwiazdozbiorze Pegaz."],["NGC7082","Gromada otwarta NGC 7082","OC",21.4883,47.126,7.2,9.0,0,"Gromada otwarta w gwiazdozbiorze Łabędź."],["NGC7086","Gromada otwarta NGC 7086","OC",21.5077,51.601,8.4,4.8,0,"Gromada otwarta w gwiazdozbiorze Łabędź."],["M2","Gromada kulista M2","GC",21.5575,-0.823,6.2,8.4,0,"Gromada kulista w gwiazdozbiorze Wodnik."],["M39","Gromada otwarta M39","OC",21.5301,48.438,4.6,19.5,0,"Gromada otwarta w gwiazdozbiorze Łabędź."],["M30","Gromada kulista M30","GC",21.6728,-23.179,7.1,9.0,0,"Gromada kulista w gwiazdozbiorze Koziorożec."],["NGC7142","Gromada otwarta NGC 7142","OC",21.7526,65.774,9.3,9.6,0,"Gromada otwarta w gwiazdozbiorze Cefeusz."],["NGC7160","Gromada otwarta NGC 7160","OC",21.8945,62.603,6.1,4.2,0,"Gromada otwarta w gwiazdozbiorze Cefeusz."],["NGC7177","Galaktyka NGC 7177","G",22.0115,17.738,11.1,2.9,0,"Galaktyka typu SABb w gwiazdozbiorze Pegaz."],["NGC7184","Galaktyka NGC 7184","G",22.0444,-20.813,11.0,6.0,0,"Galaktyka typu SBc w gwiazdozbiorze Wodnik."],["NGC7209","Gromada otwarta NGC 7209","OC",22.0855,46.484,7.7,6.0,0,"Gromada otwarta w gwiazdozbiorze Jaszczurka."],["NGC7217","Galaktyka NGC 7217","G",22.1312,31.359,10.5,4.5,0,"Galaktyka typu Sab w gwiazdozbiorze Pegaz."],["NGC7243","Gromada otwarta NGC 7243","OC",22.2524,49.898,6.4,15.0,0,"Gromada otwarta w gwiazdozbiorze Jaszczurka."],["NGC7261","Gromada otwarta NGC 7261","OC",22.3351,58.052,8.4,6.9,0,"Gromada otwarta w gwiazdozbiorze Cefeusz."],["NGC7293","Mgławica Ślimak","PN",22.494,-20.837,7.3,16.3,0,"Mgławica planetarna w gwiazdozbiorze Wodnik."],["NGC7331","Galaktyka NGC 7331","G",22.6178,34.416,9.4,9.3,0,"Galaktyka typu Sbc w gwiazdozbiorze Pegaz."],["NGC7332","Galaktyka NGC 7332","G",22.6235,23.798,11.1,3.0,0,"Galaktyka typu S0 w gwiazdozbiorze Pegaz."],["NGC7377","Galaktyka NGC 7377","G",22.7965,-22.312,11.2,3.9,0,"Galaktyka typu S0-a w gwiazdozbiorze Wodnik."],["NGC7380","Mgławica emisyjna NGC 7380","EN",22.7892,58.132,7.2,25.0,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Cefeusz."],["NGC7457","Galaktyka NGC 7457","G",23.0166,30.145,11.0,4.0,0,"Galaktyka typu E-S0 w gwiazdozbiorze Pegaz."],["NGC7479","Galaktyka NGC 7479","G",23.0824,12.323,11.1,3.6,0,"Galaktyka typu SBbc w gwiazdozbiorze Pegaz."],["NGC7538","Mgławica emisyjna NGC 7538","EN",23.2274,61.512,null,8.0,0,"Mgławica emisyjna (gromada z mgławicą) w gwiazdozbiorze Cefeusz."],["NGC7606","Galaktyka NGC 7606","G",23.318,-8.485,11.0,5.3,0,"Galaktyka typu Sb w gwiazdozbiorze Wodnik."],["NGC7619","Galaktyka NGC 7619","G",23.3374,8.206,11.1,2.5,0,"Galaktyka typu E w gwiazdozbiorze Pegaz."],["NGC7626","Galaktyka NGC 7626","G",23.3452,8.217,11.1,2.5,0,"Galaktyka typu E w gwiazdozbiorze Pegaz."],["NGC7635","Mgławica Bańka","EN",23.346,61.212,10.2,15.0,0,"Mgławica emisyjna w gwiazdozbiorze Kasjopeja."],["NGC7640","Galaktyka NGC 7640","G",23.3685,40.845,11.0,8.1,0,"Galaktyka typu Sc w gwiazdozbiorze Andromeda."],["M52","Gromada otwarta M52","OC",23.4134,61.593,6.9,9.9,0,"Gromada otwarta w gwiazdozbiorze Kasjopeja."],["NGC7662","Copeland's Blue Snowball","PN",23.4316,42.535,8.3,0.3,0,"Mgławica planetarna w gwiazdozbiorze Andromeda."],["NGC7723","Galaktyka NGC 7723","G",23.6492,-12.961,11.2,3.3,0,"Galaktyka typu SBb w gwiazdozbiorze Wodnik."],["NGC7727","Galaktyka NGC 7727","G",23.6649,-12.293,10.6,3.6,0,"Galaktyka typu SABa w gwiazdozbiorze Wodnik."],["NGC7741","Galaktyka NGC 7741","G",23.7318,26.076,11.3,3.6,0,"Galaktyka typu SBc w gwiazdozbiorze Pegaz."],["NGC7789","Gromada otwarta NGC 7789","OC",23.9567,56.708,6.7,14.4,0,"Gromada otwarta w gwiazdozbiorze Kasjopeja."],["NGC7814","Galaktyka NGC 7814","G",0.0541,16.145,10.6,4.4,0,"Galaktyka typu Sab w gwiazdozbiorze Pegaz."],["NGC7822","Mgławica emisyjna NGC 7822","EN",0.0598,67.162,null,20.0,0,"Mgławica emisyjna w gwiazdozbiorze Cefeusz."],["B 33","Mgławica Koński Łeb","DN",5.6831,-2.458,null,6.0,0,"Mgławica ciemna w gwiazdozbiorze Orion."],["C 9","Mgławica Jaskinia","EN",22.965,62.518,null,50.0,0,"Mgławica emisyjna w gwiazdozbiorze Cefeusz."],["C 14","Podwójna Gromada","OC",2.345,57.138,null,50.0,0,"Gromada otwarta (asocjacja gwiazd) w gwiazdozbiorze Perseusz."],["C 41","Hiady","OC",4.4483,15.867,null,329.0,0,"Gromada otwarta w gwiazdozbiorze Byk."],["Cr 399","Gromada Wieszak (Cr 399)","OC",19.4233,20.183,3.6,70.0,0,"Gromada otwarta (asocjacja gwiazd) w gwiazdozbiorze Lisek."],["H 20","Gromada otwarta H 20","OC",19.885,18.333,7.7,5.1,0,"Gromada otwarta w gwiazdozbiorze Strzała."],["M45","Plejady","OC",3.7913,24.105,1.2,150.0,0,"Gromada otwarta w gwiazdozbiorze Byk."],["Mel 71","Gromada otwarta Mel 71","OC",7.626,-12.055,7.1,14.4,0,"Gromada otwarta w gwiazdozbiorze Rufa."],["Mel 111","Gromada w Warkoczu Bereniki","OC",12.4183,26.1,null,253.5,0,"Gromada otwarta w gwiazdozbiorze Warkocz Bereniki."],["MWSC3171","Gromada kulista MWSC3171","GC",19.754,-8.007,7.5,5.4,0,"Gromada kulista w gwiazdozbiorze Orzeł."],["PGC000143","Wolf-Lundmark-Melotte","G",0.0328,-15.461,10.8,10.5,0,"Galaktyka typu IB w gwiazdozbiorze Wieloryb."],["PGC088608","Sextans Dwarf Spheroidal","G",10.2175,-1.615,10.4,30.2,0,"Galaktyka typu E-S0 w gwiazdozbiorze Sekstant."],["UGC04305","Galaktyka UGC04305","G",8.318,70.72,10.8,7.9,0,"Galaktyka typu I w gwiazdozbiorze Wielka Niedźwiedzica."],["UGC05470","Lew I","G",10.1411,12.306,10.4,11.8,0,"Galaktyka typu E w gwiazdozbiorze Lew."]];
+for(const x of DSO_EXTRA){             // pomijamy obiekty, które już są w katalogu podstawowym (polskie opisy, odległości)
+  if(DSO.some(d=>d[0]===x[0]||d[1]===x[1]||(Math.abs(d[3]-x[3])*15*Math.cos(x[4]*rad)<0.25&&Math.abs(d[4]-x[4])<0.25))) continue;
+  DSO.push(x);
+}
+// roje meteorów: [kod, nazwa, RA radiantu [h], Dec, początek [mies,dzień], maksimum, koniec, ZHR]
+const SHOWERS=[
+ ["QUA","Kwadrantydy",15.33,49,[12,28],[1,3],[1,12],110],["LYR","Lirydy",18.07,34,[4,14],[4,22],[4,30],18],
+ ["ETA","Eta Akwarydy",22.53,-1,[4,19],[5,6],[5,28],50],["SDA","Delta Akwarydy Płd.",22.67,-16,[7,12],[7,31],[8,23],25],
+ ["PER","Perseidy",3.2,58,[7,17],[8,12],[8,24],100],["DRA","Drakonidy",17.47,54,[10,6],[10,8],[10,10],10],
+ ["ORI","Orionidy",6.33,16,[10,2],[10,21],[11,7],20],["STA","Taurydy Płd.",2.13,9,[9,10],[10,10],[11,20],5],
+ ["NTA","Taurydy Płn.",3.87,22,[10,20],[11,12],[12,10],5],["LEO","Leonidy",10.2,22,[11,6],[11,17],[11,30],15],
+ ["GEM","Geminidy",7.47,33,[12,4],[12,14],[12,20],150],["URS","Ursydy",14.47,76,[12,17],[12,22],[12,26],10]];
+const DTYPE={MET:"rój meteorów",DN:"mgławica ciemna",KOM:"kometa",G:"galaktyka",EN:"mgławica emisyjna",RN:"mgławica refleksyjna",PN:"mgławica planetarna",OC:"gromada otwarta",GC:"gromada kulista",SNR:"pozostałość supernowej"};
+const DCOL={MET:"#ffe27a",DN:"#c4c4d4",KOM:"#9dffb0",G:"#ffd9a0",EN:"#ff8fa3",RN:"#9fc3ff",PN:"#7fe3d0",OC:"#e8eefc",GC:"#ffe9b0",SNR:"#ffb07a"};
+const FOVW=128, FOVH=72;   // kadr DWARF mini (teleobiektyw) w minutach łuku: ok. 2,13° × 1,20°
+
+const fmtRA=h=>{const s=Math.round(h*3600);return pad(Math.floor(s/3600))+"h "+pad(Math.floor(s%3600/60))+"m "+pad(s%60)+"s";};
+const fmtDec=d=>{const s=Math.round(Math.abs(d)*3600);return (d<0?"−":"+")+pad(Math.floor(s/3600))+"° "+pad(Math.floor(s%3600/60))+"′ "+pad(s%60)+"″";};
+const fmtDist=ly=>!ly?"odległość b.d.":ly<0.01?(ly*63241).toFixed(2).replace(".",",")+" au":ly>=1e6?(ly/1e6).toFixed(ly>=1e7?0:1).replace(".",",")+" mln lat św.":ly.toLocaleString("pl-PL")+" lat św.";
+function fitTxt(sz,t){ if(t==="MET") return "meteory – obiektyw szerokokątny, nie Dwarf"; if(sz>FOVW*1.05) return "większy niż kadr – mozaika"; if(sz>FOVH*0.55) return "wypełnia kadr"; if(sz>12) return "dobrze mieści się w kadrze"; if(sz>4) return "mały w kadrze"; return "bardzo mały w kadrze"; }
+function fitScore(sz){ if(sz>FOVW*1.5) return .45; if(sz>FOVW) return .7; if(sz>20) return 1; if(sz>8) return .8; if(sz>3) return .5; return .25; }
+function thumbURL(o,px){ const fov=Math.max(3,o[6]*1.25/60); // 3° pokazuje ramkę Dwarfa w kontekście
+  return "https://alasky.cds.unistra.fr/hips-image-services/hips2fits?hips=CDS%2FP%2FDSS2%2Fcolor&width="+px+"&height="+px+"&fov="+fov.toFixed(2)+"&projection=TAN&coordsys=icrs&ra="+(o[3]*15).toFixed(4)+"&dec="+o[4].toFixed(4)+"&format=jpg"; }
+
+// alt/az obiektu dla danego czasu
+function dsoAltAz(o,st){ const pl=LAT*rad, ra=o[3]*15*rad, dec=o[4]*rad, H=st.lst-ra;
+  const alt=Math.asin(Math.sin(pl)*Math.sin(dec)+Math.cos(pl)*Math.cos(dec)*Math.cos(H));
+  const az=Math.atan2(Math.sin(H),Math.cos(H)*Math.sin(pl)-Math.tan(dec)*Math.cos(pl))+Math.PI;
+  return {alt,az}; }
+function angSep(a1,d1,a2,d2){ return Math.acos(Math.max(-1,Math.min(1,Math.sin(d1)*Math.sin(d2)+Math.cos(d1)*Math.cos(d2)*Math.cos(a1-a2)))); }
+
+// plan nocy: próbki co 15 min przez 18 h, liczy się tylko ciemność (Słońce < −12°)
+let DSOPLAN=[], DSO_T=0;
+function updateDSO(){
+  const n=now().valueOf(); if(Math.abs(n-DSO_T)<60000&&DSOPLAN.length) return; DSO_T=n;
+  const samples=[]; for(let k=0;k<=72;k++){ const t=n+k*15*60000, st=astro(new Date(t)); if(st.sunAlt<-12*rad) samples.push({t,st}); }
+  const stNow=astro(new Date(n));
+  // pozycja Księżyca (RA/Dec) do kary za bliskość
+  const dd=n/864e5-10957.5, L=rad*(218.316+13.176396*dd), Mm=rad*(134.963+13.064993*dd), F=rad*(93.272+13.229350*dd);
+  const lm=L+rad*6.289*Math.sin(Mm), bm=rad*5.128*Math.sin(F), mra=RA(lm,bm), mdec=DEC(lm,bm), illum=G.illum, moonUp=stNow.alt>0;
+  DSOPLAN=DSO.map(o=>{
+    const cur=dsoAltAz(o,stNow); let best=-1,bt=null;
+    for(const s of samples){ const a=dsoAltAz(o,s.st).alt; if(a>best){best=a;bt=s.t;} }
+    const sep=angSep(o[3]*15*rad,o[4]*rad,mra,mdec)/rad;
+    const moonPen=illum*(sep<30?1:sep<60?.5:.15)*(o[2]==="G"||o[2]==="EN"||o[2]==="SNR"||o[2]==="RN"?1:.4);
+    const bright=Math.max(0,Math.min(1,(11-(o[5]==null?8.5:o[5]))/7));
+    const typeW={MET:1.15,KOM:1.1,EN:1,SNR:.95,G:.9,PN:.85,RN:.9,DN:.85,GC:.8,OC:.7}[o[2]]||.8;   // Dwarf mini najlepiej pokazuje mgławice i galaktyki
+    const score=best<=0?0:(Math.sin(Math.max(0,best))*.45+fitScore(o[6])*.35+bright*.2)*typeW*(1-.5*moonPen)*(best<20*rad?.4:1);
+    const sc=o[2]==="MET"&&best>20*rad?score+1:score;            // aktywny rój meteorów na górę listy
+    // ocena „do zdjęć Dwarfem”: duży w kadrze (25′–2°), jasny, blisko (nasza Galaktyka), wysoko tej nocy, z dala od Księżyca
+    const sz=o[6]||0, big=sz>FOVW*1.5?.75:sz>FOVW?.9:sz>=25?1:sz>=12?.7:sz>=6?.4:.12;
+    const near=o[2]==="G"?(sz>=30?.95:.6):o[2]==="OC"?.82:o[2]==="GC"?.9:1;   // mgławice z naszej Galaktyki dają najładniejsze zdjęcia
+    const fills=sz>FOVH*0.55&&sz<=FOVW*1.05;   // tylko te, które wg fitTxt „wypełniają kadr”
+    const photo=!fills||o[2]==="MET"||best<25*rad?0:(big*.5+bright*.2+Math.sin(best)*.3)*near*(1-.45*moonPen);
+    return {o,cur,best,bt,sep,score:sc,photo,dark:samples.length>0};
+  });
+}
+
+// ---------------- HUD: znaczniki, lista, karta ----------------
+const dsoDivs={}; let dsoSel=null;
+function dsoMarkers(tsec){
+  const box=$("dsomarks"), W=innerWidth, H=innerHeight;
+  if(!S.dso){ box.style.display="none"; return; } box.style.display="";
+  const st=astro(now()), dayVis=effSun(st)<-6*rad?1:.75;
+  // 0 = wszystkie, które w wyświetlanej chwili (czas rzeczywisty albo z suwaka) są nad horyzontem
+  const ty=S.dsoN?"":$("dsotype").value;
+  const ph=$("dsosort").value==="photo", sc=p=>ph?p.photo:p.score;   // na niebie ten sam ranking co na liście
+  const top=S.dsoN? DSOPLAN.filter(p=>p.cur.alt>12*rad&&(!ph||p.photo>0)).sort((a,b)=>sc(b)-sc(a)).slice(0,S.dsoN)
+                  : DSOPLAN.filter(p=>p.cur.alt>0&&(!ty||ty.split(",").includes(p.o[2])));
+  const show=new Set(top.map(p=>p.o[0])); if(dsoSel) show.add(dsoSel);
+  for(const p of DSOPLAN){
+    const id=p.o[0]; let el=dsoDivs[id];
+    if(!show.has(id)||p.cur.alt<0){ if(el) el.style.display="none"; continue; }
+    if(!el){ el=document.createElement("div"); el.className="dmk"; el.innerHTML='<i></i><b class="ar"></b><span></span>'; el._lbl=(id==="MARK"?"":id.replace("NGC","NGC ").replace("IC","IC ")+" ")+p.o[1];
+      el.querySelector("span").textContent=(id==="MARK"?"":id.replace("NGC","NGC ").replace("IC","IC ")+" ")+p.o[1];
+      el.style.setProperty("--c",DCOL[p.o[2]]); el.onclick=e=>{e.stopPropagation();openCard(id);}; box.appendChild(el); dsoDivs[id]=el; }
+    let ms=mapSky(p.cur.alt,p.cur.az), edge=0;
+    // panorama nie obejmuje północy (az 320°–40°): wybrany cel przypinamy do krawędzi ze strzałką
+    if(!ms.inRange){ if(id!==dsoSel){ el.style.display="none"; continue; }
+      edge=p.cur.az<Math.PI?-1:1; ms=mapSky(p.cur.alt,(edge<0?40:320)*rad); }
+    const dir=[Math.sin(ms.az)*Math.cos(ms.el),Math.sin(ms.el),Math.cos(ms.az)*Math.cos(ms.el)];
+    const q=project(dir,tsec); if(!q){ el.style.display="none"; continue; }
+    let sx=W/2+q[0]*H, sy=H/2-q[1]*H;
+    if(id===dsoSel){ const out=sx<0?-1:sx>W?1:0; if(out) edge=out; sx=Math.max(34,Math.min(W-34,sx)); sy=Math.max(24,Math.min(H-60,sy));
+      const cd=$("dcard"); if(cd.classList.contains("open")){ const r=cd.getBoundingClientRect();   // nie chowaj znacznika pod kartą
+        if(r.width<W*.6&&sx>r.left-30&&sx<r.right+30&&sy>r.top-20&&sy<r.bottom+20) sx=r.left<W/2?r.right+34:r.left-34; } }
+    else if(sx<0||sx>W||sy<0||sy>H){ el.style.display="none"; continue; }
+    el.classList.toggle("edge",!!edge); el.classList.toggle("r",edge>0);
+    el.querySelector("b.ar").textContent=edge<0?"◀":"▶";
+    const lt=edge?el._lbl+" · za kadrem: "+azName(p.cur.az)+" "+Math.round(p.cur.az/rad)+"°, "+Math.round(p.cur.alt/rad)+"° wys.":el._lbl;
+    if(el._lt!==lt){ el.querySelector("span").textContent=lt; el._lt=lt; el._w=0; }
+    el.style.display=""; el.classList.toggle("sel",id===dsoSel); el.style.opacity=dayVis;
+    el.style.transform=`translate(${sx}px,${sy}px)`; el._x=sx; el._y=sy; el._s=sc(p)+(id===dsoSel?9:0);
+  }
+  // etykiety nie mogą na siebie nachodzić: słabsze cele zostają tylko ze znacznikiem
+  const vis=Object.values(dsoDivs).filter(e=>e.style.display!=="none").sort((a,b)=>b._s-a._s), placed=[];
+  const busy=["info","clock"].map(i=>$(i)).filter(x=>x).map(x=>x.getBoundingClientRect()).filter(r=>r.width>0); // napisy HUD
+  for(const e of vis){ const sp=e.querySelector("span"), w=e._w||(e._w=sp.offsetWidth)||120, x0=e.classList.contains("r")?e._x-14-w:e._x+12;
+    const ok=e.classList.contains("sel")||!busy.some(r=>x0<r.right&&x0+w>r.left&&e._y>r.top-9&&e._y<r.bottom+9)&&!placed.some(r=>x0<r.x+r.w&&x0+w>r.x&&Math.abs(e._y-r.y)<17);
+    sp.style.visibility=ok?"visible":"hidden"; if(ok) placed.push({x:x0,y:e._y,w}); }
+}
+function hm2(t){const d=new Date(t);return pad(d.getHours())+":"+pad(d.getMinutes());}
+function renderList(){
+  if(!$("dsolist").classList.contains("open")) return;
+  const kom=DSOPLAN.filter(p=>p.o[2]==="KOM").length, jok=/^(JPL|komety JPL: \d)|komet sprawdzonych/.test(ONLINE.jpl);
+  $("dsosrc").textContent=DSOPLAN.filter(p=>p.o[2]!=="KOM"&&p.o[2]!=="MET").length+" obiektów (OpenNGC)"+(ONLINE.simbad?" · "+ONLINE.simbad:"")+" · komety: "+(jok?kom+" jasnych":"niedostępne offline");
+  const mode=$("dsosort").value, ty=$("dsotype").value, q=$("dsoq").value.trim().toLowerCase().replace(/\s+/g,"");
+  let arr=DSOPLAN.slice();
+  if(ty) arr=arr.filter(p=>ty.split(",").includes(p.o[2]));
+  if(q) arr=arr.filter(p=>(p.o[0]+p.o[1]+p.o[8]).toLowerCase().replace(/\s+/g,"").includes(q));
+  if(mode==="best") arr=arr.filter(p=>q||p.best>15*rad).sort((a,b)=>b.score-a.score);
+  else if(mode==="photo") arr=arr.filter(p=>q||p.photo>0).sort((a,b)=>b.photo-a.photo);
+  else if(mode==="now") arr=arr.filter(p=>p.cur.alt>15*rad).sort((a,b)=>b.cur.alt-a.cur.alt);
+  else arr=arr.filter(p=>p.best>10*rad&&p.o[7]>0).sort((a,b)=>a.o[7]-b.o[7]);
+  const dark=DSOPLAN.length&&DSOPLAN[0].dark;
+  $("dsoitems").innerHTML=(dark?"":"<p class='dnote'>W najbliższych 18 h nie będzie astronomicznej ciemności.</p>")+(arr.length?"":"<p class='dnote'>Brak obiektów dla tego filtra.</p>")+arr.slice(0,120).map(p=>{
+    const o=p.o; return `<button class="ditem${o[0]===dsoSel?" on":""}" data-id="${o[0]}"><b style="color:${DCOL[o[2]]}">●</b>
+      <span class="dn">${o[1]}<small>${o[0]==="MARK"?"":o[0]} · ${DTYPE[o[2]]}</small></span>
+      <span class="dv">${p.cur.alt>0?Math.round(p.cur.alt/rad)+"° teraz":"pod horyzontem"}<small>${p.bt?"max "+Math.round(p.best/rad)+"° o "+hm2(p.bt):"—"} · ${mode==="photo"?Math.round(o[6])+"′ "+(o[6]>FOVW*1.05?"mozaika":o[6]>FOVH*.55?"wypełnia kadr":o[6]>12?"mieści się":"mały"):fmtDist(o[7])}</small></span></button>`;}).join("");
+  $("dsoitems").querySelectorAll(".ditem").forEach(b=>b.onclick=()=>openCard(b.dataset.id));
+}
+function iconSVG(t){ const c=DCOL[t];
+  const m={G:`<ellipse cx="60" cy="60" rx="46" ry="14" fill="${c}" opacity=".55" transform="rotate(-25 60 60)"/><circle cx="60" cy="60" r="7" fill="#fff"/>`,
+    EN:`<path d="M20 70 Q40 20 70 35 T105 60 Q80 100 45 92Z" fill="${c}" opacity=".5"/>`,
+    RN:`<circle cx="60" cy="60" r="34" fill="${c}" opacity=".35"/><circle cx="60" cy="60" r="4" fill="#fff"/>`,
+    PN:`<circle cx="60" cy="60" r="26" fill="none" stroke="${c}" stroke-width="9" opacity=".7"/>`,
+    OC:[...Array(16)].map((_,i)=>`<circle cx="${25+((i*37)%70)}" cy="${25+((i*53)%70)}" r="${2+(i%3)}" fill="#fff"/>`).join(""),
+    GC:`<circle cx="60" cy="60" r="30" fill="${c}" opacity=".3"/><circle cx="60" cy="60" r="16" fill="${c}" opacity=".6"/>`,
+    MET:`<circle cx="84" cy="36" r="5" fill="${c}"/><path d="M80 40 L30 90 M90 44 L58 96 M76 32 L22 62 M92 40 L96 92" stroke="${c}" stroke-width="2.5" opacity=".7"/>`,
+    DN:`<rect width="120" height="120" fill="#3a2a3a"/><path d="M40 120 Q42 60 60 50 Q78 40 70 20 Q90 30 85 60 Q80 90 90 120Z" fill="#060912"/>`,
+    KOM:`<circle cx="78" cy="42" r="8" fill="#fff"/><path d="M74 46 L22 98 M80 50 L34 104 M70 40 L16 86" stroke="${c}" stroke-width="5" opacity=".55"/>`,
+    SNR:`<path d="M30 80 Q45 30 85 40 M38 90 Q60 50 92 55" stroke="${c}" stroke-width="4" fill="none" opacity=".7"/>`};
+  return `<svg viewBox="0 0 120 120" width="100%" height="100%"><rect width="120" height="120" fill="#060912"/>${m[t]||""}</svg>`; }
+let CARD_BACK=null;
+function openCard(id){
+  dsoSel=id; const p=DSOPLAN.find(x=>x.o[0]===id); if(!p) return; const o=p.o;
+  const fov=Math.max(3,o[6]*1.25/60), fw=FOVW/60/fov*100, fh=FOVH/60/fov*100;
+  $("dcard").innerHTML=`<button class="dx" title="Zamknij">✕</button>
+   <div class="dthumb"><div class="dico">${iconSVG(o[2])}</div><img alt="" referrerpolicy="no-referrer">
+     ${o[2]==="MET"||o[2]==="KOM"?"":`<div class="dfov" style="width:${fw}%;height:${fh}%"></div><span class="dcap">DSS2 · pole ${fov.toFixed(1).replace(".",",")}° · ramka = kadr Dwarf mini</span>`}</div>
+   <h3>${o[1]}</h3><div class="dmeta">${o[0]==="MARK"?"":o[0].replace("NGC","NGC ").replace("IC","IC ")+" · "}${DTYPE[o[2]]}${o[2]==="MET"?"":" · "+(o[5]==null?"jasność b.d.":o[5].toFixed(1).replace(".",",")+" mag")+" · "+o[6]+"′ · "+fmtDist(o[7])}</div>
+   ${p.cur.alt>0&&!mapSky(p.cur.alt,p.cur.az).inRange?`<p class="dnote">Teraz na północy (${azName(p.cur.az)}, azymut ${Math.round(p.cur.az/rad)}°) – poza panoramą ekranu, która obejmuje niebo od NE przez S do NW. Znacznik ze strzałką na krawędzi pokazuje, w którą stronę się obrócić.</p>`:p.cur.alt<=0?`<p class="dnote">Teraz pod horyzontem${p.bt?" – najlepiej o "+hm2(p.bt):""}. Przesuń suwak „Czas”, żeby go zobaczyć na niebie.</p>`:""}
+   <p>${o[8]}</p>
+   <div class="dgrid"><span>Teraz</span><b>${p.cur.alt>0?Math.round(p.cur.alt/rad)+"° · "+azName(p.cur.az):"pod horyzontem"}</b>
+   <span>Najlepiej</span><b>${p.bt?hm2(p.bt)+" · "+Math.round(p.best/rad)+"° wysokości":"brak ciemności"}</b>
+   <span>Kadr Dwarfa</span><b>${fitTxt(o[6],o[2])}</b>
+   <span>Od Księżyca</span><b>${Math.round(p.sep)}°${p.sep<35&&G.illum>.4?" – jasne tło, lepiej filtr":""}</b>
+   <span>RA / Dec (J2000)</span><b class="dco">${fmtRA(o[3])} / ${fmtDec(o[4])}</b></div>
+   <button class="dcopy">Kopiuj współrzędne</button>`;
+  const img=$("dcard").querySelector("img"); if(o[2]==="KOM"||o[2]==="MET") img.remove(); else img.onload=()=>img.classList.add("ok"); img.onerror=()=>img.remove(); img.src=thumbURL(o,320);
+  $("dcard").querySelector(".dx").onclick=()=>{ $("dcard").classList.remove("open"); dsoSel=null; renderList(); };
+  $("dcard").querySelector(".dcopy").onclick=e=>{ const t=o[1]+" "+fmtRA(o[3])+" "+fmtDec(o[4]);
+    navigator.clipboard.writeText(t).then(()=>e.target.textContent="Skopiowano ✓",()=>e.target.textContent=t); };
+  const back=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.id:null;
+  $("dcard").classList.add("open"); renderList();
+  if(TV){ CARD_BACK=back; setTimeout(()=>{ const b=$("dcard").querySelector("button:not(.dx)")||$("dcard").querySelector(".dx"); if(b){ b.focus(); b.scrollIntoView({block:"nearest"}); } },60); }   // pilot: zaznacz przycisk w karcie
+}
+
+// ---------------- Dane online: SIMBAD (CDS) + komety NASA JPL ----------------
+let ONLINE={simbad:"…",jpl:"…"};
+let COMETS=[];   // {name,e,q,tp,i,om,w,M1,K1}
+function mapOtype(t){ t=(t||"").trim();
+  if(/^(G|GiG|GiP|GiC|SBG|Sy|LIN|AGN|H2G|EmG|IG|PaG|LSB|bCG|SyG|Sy1|Sy2|rG|BiC|GrG|CGG|ClG)/.test(t)) return "G";
+  if(/^(HII|EmO|SFR|Cld|ISM|MoC|GNe|BNe)/.test(t)) return "EN";
+  if(/^RNe/.test(t)) return "RN"; if(/^PN/.test(t)) return "PN"; if(/^GlC/.test(t)) return "GC";
+  if(/^(OpC|Cl\*|As\*|C\?\*)/.test(t)) return "OC"; if(/^SNR/.test(t)) return "SNR";
+  return null; }
+function tapJSON(j){ // TAP JSON: {metadata:[{name}], data:[[...]]}
+  const cols=(j.metadata||[]).map(m=>m.name.toLowerCase()); return (j.data||[]).map(r=>Object.fromEntries(cols.map((c,i)=>[c,r[i]]))); }
+const SIMBAD_Q=`SELECT TOP 900 i.id, b.ra, b.dec, b.otype, b.galdim_majaxis AS sz, f.V AS v
+FROM ident AS i JOIN basic AS b ON i.oidref=b.oid LEFT JOIN allfluxes AS f ON f.oidref=b.oid
+WHERE (i.id LIKE 'M %' OR i.id LIKE 'NGC %' OR i.id LIKE 'IC %') AND b.dec>-30
+AND ((b.galdim_majaxis>4 AND (f.V<11.5 OR f.V IS NULL)) OR f.V<7.5)`;
+function applySimbad(j){
+  const rows=tapJSON(j); const byPos={};
+  for(const x of rows){ const ty=mapOtype(x.otype); if(!ty||x.ra==null) continue;
+    const key=Math.round(x.ra*20)+"_"+Math.round(x.dec*20); const id=String(x.id).replace(/\s+/g," ").trim();
+    const rank=id.startsWith("M ")?0:id.startsWith("NGC")?1:2;
+    if(!byPos[key]||rank<byPos[key].rank) byPos[key]={id,rank,ra:x.ra/15,dec:x.dec,ty,sz:x.sz||8,v:x.v,cn:x.cn||""};
+  }
+  let added=0;
+  for(const o of Object.values(byPos)){
+    if(DSO.some(d=>Math.abs(d[3]-o.ra)*15*Math.cos(o.dec*rad)<0.3&&Math.abs(d[4]-o.dec)<0.3)) continue;
+    const id=o.id.replace(/^M /,"M").replace(/^NGC /,"NGC").replace(/^IC /,"IC");
+    const src=(window.ONLINE_DATA&&ONLINE_DATA.src)||"SIMBAD";
+    DSO.push([id,o.id+(o.cn?" – "+o.cn:""),o.ty,o.ra,o.dec,o.v!=null?o.v:9.5,Math.round(o.sz*10)/10,0,"Obiekt z katalogu "+(src==="OpenNGC"?"OpenNGC":src==="SIMBAD"?"SIMBAD (CDS)":"NGC 2000.0 (VizieR, CDS)")+". Nazwa zwyczajowa po angielsku, jeśli jest."]); added++;
+  }
+  return added;
+}
+function applyJPL(j){
+  const f=j.fields;
+  COMETS=(j.data||[]).map(row=>{const o={};f.forEach((k,i)=>o[k]=row[i]);
+    return {name:String(o.full_name).trim(),e:+o.e,q:+o.q,tp:+o.tp,i:+o.i,om:+o.om,w:+o.w,M1:o.M1==null?NaN:+o.M1,K1:o.K1==null?10:+o.K1};})
+    .filter(c=>isFinite(c.M1)&&isFinite(c.q));
+  return COMETS.length;
+}
+// rozróżnia: blokada przeglądarki (CORS / brak sieci) vs błąd serwera (HTTP)
+async function getJSONx(url){
+  let r; try{ r=await fetch(url,{cache:"no-store"}); }catch(e){ throw "blokada przeglądarki (CORS) lub brak sieci"; }
+  if(!r.ok) throw "błąd serwera HTTP "+r.status;
+  return r.json();
+}
+const OD=()=>window.ONLINE_DATA||null;          // dane zapisane przez skrypt pobierz_dane.ps1
+const odAge=()=>{const d=OD();if(!d||!d.time)return"";const h=Math.round((Date.now()-Date.parse(d.time))/3600e3);return h<1?"przed chwilą":h<48?h+" h temu":Math.round(h/24)+" dni temu";};
+async function loadSimbad(){              // obiekty: katalog wbudowany (OpenNGC); plik dane_online.js tylko jako dodatek
+  const d=OD();
+  if(d&&d.simbad){ try{ ONLINE.simbad=(d.src||"plik")+": +"+applySimbad(d.simbad)+" obiektów"; return; }catch(e){} }
+  ONLINE.simbad="";
+}
+function jplURL(){
+  const jd=Date.now()/864e5+2440587.5;
+  const cdata=JSON.stringify({"AND":["q|LT|3.5","tp|RG|"+(jd-400).toFixed(1)+"|"+(jd+400).toFixed(1)]});
+  return "https://ssd-api.jpl.nasa.gov/sbdb_query.api?fields=full_name,e,q,tp,i,om,w,M1,K1&sb-kind=c&sb-cdata="+encodeURIComponent(cdata);
+}
+async function loadComets(){
+  const d=OD();
+  if(d&&d.jpl){ try{ ONLINE.jpl=(d.csrc||"JPL")+": "+applyJPL(d.jpl)+" komet sprawdzonych (plik, "+odAge()+")"; return; }catch(e){} }
+  try{ ONLINE.jpl="JPL: "+applyJPL(await getJSONx(jplURL()))+" komet sprawdzonych (online)"; }
+  catch(e){ ONLINE.jpl="komety JPL: "+(typeof e==="string"?e:"błąd danych")+" – uruchom pobierz_dane.bat"; }
+}
+// pozycja heliocentryczna komety (ekliptyka J2000), czas w JD
+function cometHelio(c,jd){
+  const k=0.01720209895, dt=jd-c.tp; let r,nu;
+  if(c.e<0.999){ const a=c.q/(1-c.e), n=k/Math.pow(a,1.5); let M=n*dt; M=((M%(2*Math.PI))+3*Math.PI)%(2*Math.PI)-Math.PI;
+    let E=M; for(let i=0;i<30;i++) E-=(E-c.e*Math.sin(E)-M)/(1-c.e*Math.cos(E));
+    nu=2*Math.atan2(Math.sqrt(1+c.e)*Math.sin(E/2),Math.sqrt(1-c.e)*Math.cos(E/2)); r=a*(1-c.e*Math.cos(E));
+  }else if(c.e<1.001){ const W=3*k*dt/Math.sqrt(2*c.q*c.q*c.q), Y=Math.cbrt(W/2+Math.sqrt(W*W/4+1)), s=Y-1/Y;
+    nu=2*Math.atan(s); r=c.q*(1+s*s);
+  }else{ const a=c.q/(c.e-1), n=k/Math.pow(a,1.5), M=n*dt; let H=Math.asinh(M/c.e);
+    for(let i=0;i<40;i++) H-=(c.e*Math.sinh(H)-H-M)/(c.e*Math.cosh(H)-1);
+    nu=2*Math.atan2(Math.sqrt(c.e+1)*Math.sinh(H/2),Math.sqrt(c.e-1)*Math.cosh(H/2)); r=a*(c.e*Math.cosh(H)-1); }
+  const O=c.om*rad,w=c.w*rad,I=c.i*rad,u=w+nu;
+  return [r*(Math.cos(O)*Math.cos(u)-Math.sin(O)*Math.sin(u)*Math.cos(I)), r*(Math.sin(O)*Math.cos(u)+Math.cos(O)*Math.sin(u)*Math.cos(I)), r*Math.sin(u)*Math.sin(I)];
+}
+// komety jaśniejsze niż ~13 mag stają się celami (typ KOM)
+// roje meteorów aktywne w wyświetlanej chwili trafiają na niebo i listę (radiant)
+function updateShowers(){
+  for(let i=DSO.length-1;i>=0;i--) if(DSO[i][2]==="MET") DSO.splice(i,1);
+  const d=now(), y=d.getFullYear(), MS=864e5;
+  const at=(md,yy)=>new Date(yy,md[0]-1,md[1]).valueOf();
+  const fmt=ms=>{const x=new Date(ms);return x.getDate()+"."+pad(x.getMonth()+1);};
+  for(const s of SHOWERS){
+    for(const yy of [y-1,y,y+1]){
+      let a=at(s[4],yy), p=at(s[5],yy), e=at(s[6],yy);
+      if(p<a) p=at(s[5],yy+1); if(e<a) e=at(s[6],yy+1);
+      const n=d.valueOf(); if(n<a||n>e+MS) continue;
+      const days=Math.round((p-n)/MS);
+      const when=days>0?"maksimum za "+days+" dni ("+fmt(p)+")":days===0?"MAKSIMUM DZIŚ":"maksimum było "+fmt(p);
+      DSO.push([s[0],"Rój "+s[1]+(Math.abs(days)<=1?" – maksimum!":""),"MET",s[2],s[3],null,0,0,
+        "Rój meteorów aktywny "+fmt(a)+"–"+fmt(e)+", "+when+", w maksimum do ok. "+s[7]+" meteorów/h (ZHR). "+
+        "Znacznik pokazuje radiant – meteory lecą z tego miejsca na całe niebo. Najlepiej po północy, gdy radiant jest wysoko, z dala od świateł. "+
+        "Do zdjęć obiektyw szerokokątny i długie naświetlanie; Dwarf ma za wąskie pole."]);
+      break;
+    }
+  }
+}
+function updateComets(){
+  for(let i=DSO.length-1;i>=0;i--) if(DSO[i][2]==="KOM") DSO.splice(i,1);
+  if(!COMETS.length) return;
+  const d=now(), jd=d.valueOf()/864e5+2440587.5, T=(d.valueOf()/864e5-10957.5)/36525, E=helio("Ziemia",T), eps=23.43928*rad;
+  for(const c of COMETS){
+    const P=cometHelio(c,jd); if(!P.every(isFinite)) continue;
+    const g=[P[0]-E[0],P[1]-E[1],P[2]-E[2]], D=Math.hypot(...g), r=Math.hypot(...P);
+    const mag=c.M1+5*Math.log10(D)+c.K1*Math.log10(r); if(!(mag<13)) continue;
+    const x=g[0], y=g[1]*Math.cos(eps)-g[2]*Math.sin(eps), z=g[1]*Math.sin(eps)+g[2]*Math.cos(eps);
+    const ra=((Math.atan2(y,x)/rad+360)%360)/15, dec=Math.asin(z/D)/rad;
+    DSO.push([c.name.replace(/\s+/g,""),"Kometa "+c.name,"KOM",ra,dec,mag,5,D*8.317/60/24/365.25*0+D*1.581e-5,
+      "Kometa – pozycja i jasność liczone z orbity (NASA JPL / Minor Planet Center). Odległość od Ziemi: "+D.toFixed(2).replace(".",",")+" au. Jasność komet bywa nieprzewidywalna."]);
+  }
+}
+async function loadOnline(){
+  await Promise.all([loadSimbad(),loadComets()]);
+  updateComets(); DSO_T=0; updateDSO(); renderList();
+}
+
+// „tryb dzienny” wyłączony = prawdziwe położenia, ale niebo zawsze nocne
+const effSun=st=>S.daymode?st.sunAlt:Math.min(st.sunAlt,-34*rad);
+const PITCH=[7.6,2.0,6.8,4.0,11.5];   // pochylenie kamery w każdej scenie [°]
+// ogniskowa dopasowana do proporcji ekranu: min. ~40° w poziomie (pion na telefonie = szeroki kąt)
+const FOC=()=>Math.min(1.866,1.37*innerWidth/innerHeight);
+const PITCHEFF=()=>Math.atan(Math.tan(PITCH[S.scene]*rad)*1.866/FOC());
+// panorama nieba: azymut 40°..320° (NE→S→NW) i wysokość 0..75° ściśnięte do kadru – wspólne dla Księżyca i planet
+function mapSky(alt,az){
+  const aspect=innerWidth/innerHeight, f=FOC(), halfH=Math.atan(aspect*0.5/f), halfV=Math.atan(0.5/f);
+  const top=PITCHEFF()+0.53*halfV;
+  let rel=((az-Math.PI)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI;        // -π..π, 0 = południe
+  return {el: alt>=0? alt/(75*rad)*top : alt*0.5-0.02, az: rel/(140*rad)*halfH*0.95, inRange: Math.abs(rel)<=140*rad};
+}
+function moonScreen(){
+  const st=astro(now()); const m=mapSky(st.alt,st.az);
+  return {el:m.el, az:Math.max(-1.5,Math.min(1.5,m.az))};
+}
+
+// ---------------- Geometria Księżyca ----------------
+let G={L:[0,0,1],rot:0,illum:1,moonI:1,st:astro(now())};
+function updateGeo(){
+  updateTrack(); updateSun(); updatePlanets();
+  const st=astro(now());
+  let inc=st.inc;
+  if(server&&server.fraction>=0) inc=Math.acos(Math.max(-1,Math.min(1,2*server.fraction-1)));
+  const a=st.chi-st.q, dx=-Math.sin(a), dy=Math.cos(a), ad=inc/rad;
+  G={L:[Math.sin(inc)*dx,Math.sin(inc)*dy,Math.cos(inc)],rot:st.q,illum:(1+Math.cos(inc))/2,
+     moonI:Math.pow(10,-0.4*(0.026*ad+4e-9*ad**4)),st};
+  updateComets(); updateShowers(); updateDSO(); renderList();
+}
+// ---------------- Pogoda: prognoza Open-Meteo dla Koszalina (54,19°N 16,17°E) ----------------
+// chmury, opady (suma z poprzedniej godziny), szansa opadu, śnieg, wilgotność, widzialność, wiatr – godzina po godzinie, do 16 dni
+const WXK={c:"cloud_cover",p:"precipitation",pp:"precipitation_probability",sn:"snowfall",rh:"relative_humidity_2m",vis:"visibility",w:"wind_speed_10m"};
+const WX={t:[],ok:false,at:0}; for(const k in WXK) WX[k]=[];
+try{ const w=JSON.parse(localStorage.getItem("ksz3d_wx2")||"null"); if(w&&w.t&&w.t.length){ Object.assign(WX,w); WX.ok=true; } }catch(e){}
+async function fetchWX(){
+  try{
+    const r=await fetch("https://api.open-meteo.com/v1/forecast?latitude="+LAT.toFixed(3)+"&longitude="+LNG.toFixed(3)+"&hourly="+Object.values(WXK).join(",")+"&past_days=2&forecast_days=16&timezone=GMT",{cache:"no-store"});
+    const j=await r.json(); if(!j.hourly||!j.hourly.time) throw 0;
+    WX.t=j.hourly.time.map(s=>Date.parse(s+"Z")); for(const k in WXK) WX[k]=j.hourly[WXK[k]]||[]; WX.ok=true; WX.at=Date.now();
+    try{ const o={at:WX.at,t:WX.t}; for(const k in WXK) o[k]=WX[k]; localStorage.setItem("ksz3d_wx2",JSON.stringify(o)); }catch(e){}
+  }catch(e){}
+  applyClouds(); updateInfo();
+}
+function wxIdx(ms){ const t=WX.t; if(!t.length||ms<t[0]-36e5||ms>t[t.length-1]) return -1; let i=0; while(i<t.length-1&&t[i]<ms) i++; return i; }
+function cloudAt(ms){                       // interpolacja liniowa między godzinami; null poza zakresem prognozy
+  const i=wxIdx(ms); if(i<0) return null; if(i===0) return WX.c[0];
+  const a=WX.c[i-1], b=WX.c[i]; if(a==null||b==null) return a??b;
+  return a+(b-a)*(ms-WX.t[i-1])/(WX.t[i]-WX.t[i-1]);
+}
+function wxAt(ms){ const i=wxIdx(ms); if(i<0) return null; const o={}; for(const k in WXK) o[k]=WX[k][i]; o.c=cloudAt(ms); return o; }
+// ocena warunków do obserwacji nieba: 2 dobre, 1 średnie, 0 złe
+function seeing(ms){
+  const w=wxAt(ms); if(!w) return null; const why=[];
+  const c=w.c??100, p=w.p||0, pp=w.pp??0, sn=w.sn||0, rh=w.rh??70, vis=w.vis, wd=w.w??0;
+  let lvl;
+  if(p>=0.2||sn>0||pp>=60||c>=75||(vis!=null&&vis<4000)) lvl=0;
+  else if(c<=25&&p===0&&pp<25&&rh<92&&wd<30&&(vis==null||vis>=10000)) lvl=2;
+  else lvl=1;
+  why.push("chmury "+Math.round(c)+"%");
+  why.push(sn>0?"śnieg "+sn.toFixed(1).replace(".",",")+" cm/h":p>0?"opady "+p.toFixed(1).replace(".",",")+" mm/h":"bez opadów");
+  if(pp!=null) why[why.length-1]+=" (szansa "+Math.round(pp)+"%)";
+  if(vis!=null&&vis<10000) why.push((vis<4000?"mgła, ":"zamglenie, ")+"widzialność "+(vis/1000).toFixed(1).replace(".",",")+" km");
+  if(rh>=92) why.push("wilgotność "+Math.round(rh)+"% – rosa na optyce");
+  if(wd>=30) why.push("wiatr "+Math.round(wd)+" km/h");
+  return {lvl,w,txt:why.join(", ")};
+}
+const SEE=[["ZŁE","#ff7a6b","obserwacja raczej nie ma sensu"],["ŚREDNIE","#f2d36b","da się, ale z przerwami lub słabszym kontrastem"],["DOBRE","#7ee08a","warto wyjść z teleskopem/Dwarfem"]];
+function nightPlan(ms){                     // najbliższa noc (Słońce < −12°): najlepsze okno i godziny z opadem
+  let s=ms; const H=36e5; for(let k=0;k<24&&astro(new Date(s)).sunAlt>-12*rad;k++) s+=H;   // jeśli jasno – przeskocz do zmroku
+  const hrs=[]; for(let x=Math.floor(s/H)*H;x<s+20*H;x+=H){ if(astro(new Date(x+H/2)).sunAlt>-12*rad){ if(hrs.length) break; else continue; }
+    const q=seeing(x+H/2); if(!q) break; hrs.push({x,q}); }
+  if(!hrs.length) return null;
+  let best=null,cur=null; const top=Math.max(...hrs.map(h=>h.q.lvl));
+  for(const h of hrs){ if(h.q.lvl===top){ if(!cur) cur={a:h.x,b:h.x+H}; else cur.b=h.x+H; if(!best||cur.b-cur.a>best.b-best.a) best={...cur}; } else cur=null; }
+  const rain=hrs.filter(h=>(h.q.w.p||0)>0||(h.q.w.sn||0)>0||(h.q.w.pp||0)>=50);
+  const hm=v=>pad(new Date(v).getHours())+":00";
+  let s2="Ta noc ("+hm(hrs[0].x)+"–"+hm(hrs[hrs.length-1].x+H)+"): "+(top===0?"<b style=\"color:"+SEE[0][1]+"\">złe warunki przez całą noc</b>"
+    :"najlepiej "+hm(best.a)+"–"+hm(best.b)+" – <b style=\"color:"+SEE[top][1]+"\">"+SEE[top][0].toLowerCase()+"</b>");
+  s2+=rain.length?" · opady możliwe "+hm(rain[0].x)+"–"+hm(rain[rain.length-1].x+H):" · bez opadów";
+  return s2;
+}
+function applyClouds(){
+  if(S.cloudAuto){ const v=cloudAt(now().valueOf()); if(v!=null) S.clouds=Math.round(v); }
+  applyUI();
+}
+function updateInfo(){
+  const st=G.st, name=(server&&server.name)||phaseNamePL(st.phase);
+  $("phaseName").textContent=name+" · "+Math.round(G.illum*100)+"%";
+  const s=[];
+  if(server){ if(server.rise||server.set) s.push("Wschód "+(server.rise||"–")+" · Zachód "+(server.set||"–")); s.push("Źródło: "+server.src); }
+  else s.push("Brak połączenia z serwerem – obliczenia lokalne (efemerydy)");
+  const alt=st.alt/rad;
+  const hm=ms=>{const d=new Date(ms);return pad(d.getHours())+":"+pad(d.getMinutes());};
+  if(TR.visible) s.push("Księżyc "+Math.round(alt)+"° nad horyzontem ("+azName(st.az)+") · wschód "+hm(TR.rise)+" · zachód "+hm(TR.set));
+  else s.push("Księżyc pod horyzontem"+(TR.next?" – wzejdzie o "+hm(TR.next)+(new Date(TR.next).getDate()!==now().getDate()?" (jutro)":""):"")+" · przesuń suwak „Czas”, aby go zobaczyć");
+  if(TOFF!==TBASE) s.push("⏩ Podgląd: "+now().toLocaleString("pl-PL",{weekday:"long",hour:"2-digit",minute:"2-digit"}));
+  const sa=st.sunAlt/rad;
+  s.push("☀ Wschód Słońca "+(SUN.rise?hm(SUN.rise):"–")+" · zachód "+(SUN.set?hm(SUN.set):"–")+" · teraz: "+dayPart(st.sunAlt)+" ("+(sa>0?"+":"")+sa.toFixed(0)+"°)"+(S.daymode?"":" · niebo nocne (tryb dzienny wył.)"));
+  const q=seeing(now().valueOf());
+  if(q){ s.push("🔭 Warunki ("+esc(LOC.name)+"): <b style=\"color:"+SEE[q.lvl][1]+"\">"+SEE[q.lvl][0]+"</b> – "+(st.sunAlt>-12*rad?"teraz jest jasno, liczy się plan nocy niżej":SEE[q.lvl][2]));
+    s.push("&nbsp;&nbsp;&nbsp;"+q.txt+(q.lvl>0&&G.illum>.6&&TR.visible?", Księżyc "+Math.round(G.illum*100)+"% rozjaśnia niebo (gorzej dla mgławic)":""));
+    const np=nightPlan(now().valueOf()); if(np) s.push("&nbsp;&nbsp;&nbsp;"+np); }
+  else s.push("🔭 Warunki: brak prognozy pogody (Open-Meteo) – sprawdź internet");
+  const fc=v=>Math.abs(v).toFixed(2).replace(".",",");
+  s.push("📍 Widok z: "+esc(LOC.name)+" · "+fc(LAT)+"°"+(LAT>=0?"N":"S")+" "+fc(LNG)+"°"+(LNG>=0?"E":"W")+(LOC.tz&&DEVTZ&&LOC.tz!==DEVTZ?" · godziny w strefie urządzenia ("+DEVTZ+")":"")+texSrc);
+  $("phaseSub").innerHTML=s.join("<br>");
+}
+const tickClock=()=>{const d=now();$("clock").textContent=pad(d.getHours())+":"+pad(d.getMinutes());};
+updateGeo(); updateInfo(); tickClock();
+setInterval(tickClock,5000); setInterval(()=>{updateGeo();updateInfo();},20000);
+refreshServer(); setInterval(refreshServer,30*60000);
+loadMoonTextures(); loadOnline();
+setTimeout(()=>$("info").classList.add("show"),700);
+
+// ---------------- Miejsce obserwacji ----------------
+function esc(s){ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+// wbudowana lista (działa bez internetu); współrzędne centrów miast z dokładnością ok. 0,02°
+const CITIES=[["Koszalin",54.19,16.17],["Warszawa",52.23,21.01],["Kraków",50.06,19.94],["Wrocław",51.11,17.03],["Poznań",52.41,16.93],
+ ["Gdańsk",54.35,18.65],["Gdynia",54.52,18.53],["Szczecin",53.43,14.55],["Bydgoszcz",53.12,18.01],["Toruń",53.01,18.60],["Lublin",51.25,22.57],
+ ["Łódź",51.76,19.46],["Katowice",50.26,19.02],["Białystok",53.13,23.16],["Rzeszów",50.04,22.00],["Kielce",50.87,20.63],["Olsztyn",53.78,20.49],
+ ["Opole",50.67,17.93],["Zielona Góra",51.94,15.51],["Gorzów Wielkopolski",52.73,15.24],["Słupsk",54.46,17.03],["Kołobrzeg",54.18,15.58],
+ ["Zakopane",49.30,19.95],["Paryż",48.86,2.35,"Europe/Paris","Francja"],["Berlin",52.52,13.40,"Europe/Berlin","Niemcy"],["Londyn",51.51,-0.13,"Europe/London","Wielka Brytania"],
+ ["Praga",50.08,14.44,"Europe/Prague","Czechy"],["Wiedeń",48.21,16.37,"Europe/Vienna","Austria"],["Rzym",41.90,12.50,"Europe/Rome","Włochy"],
+ ["Madryt",40.42,-3.70,"Europe/Madrid","Hiszpania"],["Kopenhaga",55.68,12.57,"Europe/Copenhagen","Dania"],["Sztokholm",59.33,18.07,"Europe/Stockholm","Szwecja"],
+ ["Oslo",59.91,10.75,"Europe/Oslo","Norwegia"],["Wilno",54.69,25.28,"Europe/Vilnius","Litwa"]];
+const fold=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ł/g,"l");
+function setLoc(l){ try{ localStorage.setItem("ksz3d_loc",JSON.stringify(l)); localStorage.removeItem("ksz3d_wx2"); }catch(e){} location.reload(); }
+function showLocRes(list,note){
+  const box=$("locres"); box.innerHTML="";
+  list.forEach(l=>{ const b=document.createElement("button"); b.textContent=l.label; b.onclick=e=>{ e.stopPropagation(); setLoc({name:l.name,lat:l.lat,lon:l.lon,tz:l.tz||""}); }; box.appendChild(b); });
+  if(note){ const n=document.createElement("span"); n.className="note"; n.textContent=note; box.appendChild(n); }
+  if(TV&&list.length&&(document.activeElement===$("locgo")||document.activeElement===$("locq"))) box.querySelector("button").focus();   // pilot: od razu na pierwszy wynik
+}
+async function searchLoc(){
+  const q=$("locq").value.trim(); if(!q) return;
+  const m=/^\s*(-?\d+(?:[.,]\d+)?)\s*[,; ]\s*(-?\d+(?:[.,]\d+)?)\s*$/.exec(q);          // współrzędne „51.11, 17.03”
+  if(m){ const la=parseFloat(m[1].replace(",",".")), lo=parseFloat(m[2].replace(",",".")); if(Math.abs(la)<=90&&Math.abs(lo)<=180) setLoc({name:la.toFixed(2)+"°, "+lo.toFixed(2)+"°",lat:la,lon:lo,tz:""}); return; }
+  const f=fold(q), local=CITIES.filter(c=>fold(c[0]).startsWith(f)).map(c=>({name:c[0],lat:c[1],lon:c[2],tz:c[3]||"Europe/Warsaw",label:c[0]+" ("+(c[4]||"Polska")+")"}));
+  showLocRes(local,"szukam w internecie…");
+  try{
+    const j=await getJSON("https://geocoding-api.open-meteo.com/v1/search?name="+encodeURIComponent(q)+"&count=8&language=pl&format=json",8000);
+    const web=(j.results||[]).map(r=>({name:r.name,lat:r.latitude,lon:r.longitude,tz:r.timezone,label:r.name+" ("+[r.admin1,r.country].filter(Boolean).join(", ")+")"}))
+      .filter(r=>!local.some(l=>Math.abs(l.lat-r.lat)<.1&&Math.abs(l.lon-r.lon)<.1));
+    const all=local.concat(web); showLocRes(all,all.length?"":"nie znaleziono – wpisz inną nazwę albo współrzędne, np. 51.11, 17.03");
+  }catch(e){ showLocRes(local,local.length?"(wyszukiwanie online niedostępne – pokazuję listę wbudowaną)":"wyszukiwanie online niedostępne – wpisz współrzędne, np. 51.11, 17.03"); }
+}
+$("locq").value=LOC.name;
+$("locgo").onclick=e=>{ e.stopPropagation(); searchLoc(); };
+$("locq").onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); searchLoc(); }
+  if(!/^Arrow(Up|Down)$|^(Escape|GoBack|BrowserBack)$/.test(e.key)) e.stopPropagation(); };   // góra/dół i Wstecz działają jak zwykle (pilot)
+$("locq").onfocus=()=>{ if($("locq").value===LOC.name) $("locq").select(); };
+$("locme").onclick=e=>{ e.stopPropagation();
+  if(!navigator.geolocation){ showLocRes([],"to urządzenie nie udostępnia lokalizacji"); return; }
+  showLocRes([],"ustalam położenie…");
+  navigator.geolocation.getCurrentPosition(p=>setLoc({name:"Moja lokalizacja",lat:+p.coords.latitude.toFixed(3),lon:+p.coords.longitude.toFixed(3),tz:DEVTZ}),
+    ()=>showLocRes([],"brak zgody na lokalizację – wpisz nazwę miasta"),{timeout:10000,maximumAge:6e5}); };
+
+// ---------------- Panel ----------------
+const QN=["Auto","Wysoka","Średnia","Niska"];
+function applyUI(){
+  document.querySelectorAll("#scenes button[data-s]").forEach(b=>b.classList.toggle("on",+b.dataset.s===S.scene));
+  ["bright","glow","size","clouds","shake","grain","city"].forEach(k=>{$(k).value=S[k];$("v_"+k).textContent=S[k]+"%";});
+  $("qual").textContent="Jakość: "+QN[S.quality];
+  $("dsobtn").textContent="🔭 Cele foto: "+(S.dso?"wł.":"wył."); $("dsobtn").classList.toggle("on",S.dso);
+  $("daymode").textContent="☀ Tryb dzienny: "+(S.daymode?"wł.":"wył."); $("daymode").classList.toggle("on",S.daymode);
+  $("labels").textContent="Etykiety planet: "+(S.labels?"wł.":"wył."); $("labels").classList.toggle("on",S.labels);
+  $("cloudauto").textContent="☁ Chmury: "+(S.cloudAuto?"prognoza "+LOC.name:"ręcznie"); $("cloudauto").classList.toggle("on",S.cloudAuto);
+  if(S.cloudAuto) $("v_clouds").textContent=S.clouds+"% · "+(WX.ok?"prognoza":"brak prognozy");
+}
+document.querySelectorAll("#scenes button[data-s]").forEach(b=>b.onclick=()=>{S.scene=+b.dataset.s;store.set("scene",S.scene);applyUI();});
+["bright","glow","size","clouds","shake","grain","city"].forEach(k=>$(k).oninput=e=>{S[k]=+e.target.value;store.set(k,S[k]);
+  if(k==="clouds"&&S.cloudAuto){ S.cloudAuto=false; store.set("cloudAuto",false); }   // ruszenie suwaka = gęstość ręczna
+  applyUI();});
+$("cloudauto").onclick=()=>{ S.cloudAuto=!S.cloudAuto; store.set("cloudAuto",S.cloudAuto); if(S.cloudAuto) applyClouds(); else applyUI(); };
+fetchWX(); setInterval(fetchWX,30*60000); setInterval(applyClouds,15000);
+$("dsobtn").onclick=()=>{S.dso=!S.dso;store.set("dso",S.dso);applyUI();};
+$("dsolistbtn").onclick=()=>{$("dsolist").classList.toggle("open");renderList();
+  if(document.body.classList.contains("touch")||TV){ hidePanel(); }
+  if(TV&&$("dsolist").classList.contains("open")) setTimeout(()=>{ const f=$("dsolist").querySelector(".ditem"); if(f) f.focus(); },60); };
+$("dsoclose").onclick=()=>$("dsolist").classList.remove("open");
+$("dsosort").onchange=renderList; $("dsotype").onchange=renderList;
+$("dsosky").value=String(S.dsoN); $("dsosky").onchange=e=>{S.dsoN=+e.target.value;store.set("dsoN",S.dsoN);}; $("dsoq").oninput=renderList;
+$("daymode").onclick=()=>{S.daymode=!S.daymode;store.set("daymode",S.daymode);applyUI();updateInfo();};
+$("labels").onclick=()=>{S.labels=!S.labels;store.set("labels",S.labels);applyUI();};
+$("qual").onclick=()=>{S.quality=(S.quality+1)%4;store.set("quality",S.quality);applyUI();};
+function toggleFS(){ if(document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(()=>{}); }
+$("fs").onclick=toggleFS;
+addEventListener("keydown",e=>{ if((e.key==="f"||e.key==="F")&&!/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) toggleFS(); });
+applyUI();
+function setShift(h){
+  $("tshift").value=h; TOFF=TBASE+h*3600e3; if(typeof applyClouds==="function") applyClouds();
+  const d=now(); $("v_time").textContent=h===0?"teraz":"+"+Math.floor(h)+" h "+pad(Math.round((h%1)*60))+" min ("+pad(d.getHours())+":"+pad(d.getMinutes())+")";
+  updateGeo(); updateInfo(); tickClock();
+}
+$("tshift").oninput=e=>setShift(+e.target.value);
+$("live").onclick=()=>setShift(0);
+$("jump").onclick=()=>{ TOFF=TBASE; updateTrack();
+  const target=TR.visible?Date.now()+TBASE:(TR.next||Date.now()+TBASE)+75*60000;      // 1 h 15 min po wschodzie
+  setShift(Math.min(24,Math.max(0,Math.round((target-(Date.now()+TBASE))/3600e3*4)/4))); };
+let hideT=0;
+const TV=/[?&]tv=1/.test(location.search), DREAM=/[?&]dream=1/.test(location.search);
+if(TV) document.body.classList.add("tv");
+// wygaszacz Windows (WebView2): klawisz lub klik poza panelem kończy wygaszacz
+const SAVER=/[?&]saver=1/.test(location.search), SAVER_T0=performance.now();
+function exitSaver(){ if(!SAVER||performance.now()-SAVER_T0<1500) return;
+  try{ window.chrome.webview.postMessage("exit"); }catch(e){} }
+if(SAVER){
+  addEventListener("keydown",e=>{ e.preventDefault(); exitSaver(); },true);
+  addEventListener("mousedown",e=>{ if(!e.target.closest("#panel,#dsolist,#dcard,.dmk")) exitSaver(); },true);
+}
+const TOUCH=matchMedia("(pointer:coarse)").matches&&!TV&&!DREAM;   // telefon/tablet
+if(TOUCH) document.body.classList.add("touch");
+let PINNED=false;
+function hidePanel(){ PINNED=false; document.body.classList.remove("popen"); $("panel").classList.remove("show"); document.body.classList.add("hidecursor"); if($("panel").contains(document.activeElement)) document.activeElement.blur(); }
+function showPanel(){ if(DREAM) return; $("panel").classList.add("show"); document.body.classList.remove("hidecursor");
+  clearTimeout(hideT); if(PINNED) return; hideT=setTimeout(()=>{ if(!$("panel").matches(":hover")&&!$("panel").matches(":focus-within")) hidePanel(); else showPanel(); },TV?9000:3500); }
+// mysz: ruch pokazuje panel (jak dotąd); dotyk: tylko przycisk „⚙ Ustawienia”, zamykany „✕” albo dotknięciem pustego nieba
+addEventListener("pointermove",e=>{ if(e.pointerType==="mouse"&&(!SAVER||performance.now()-SAVER_T0>1500)) showPanel(); });
+function pinPanel(){ PINNED=true; document.body.classList.add("popen"); showPanel(); }
+$("gear").onclick=e=>{ e.stopPropagation(); pinPanel(); };
+$("pclose").onclick=e=>{ e.stopPropagation(); hidePanel(); };
+addEventListener("touchstart",e=>{ if(!TOUCH){ document.body.classList.add("touch"); }   // ekran dotykowy wykryty dopiero teraz
+},{passive:true});
+addEventListener("click",e=>{ if(PINNED&&!e.target.closest("#panel,#gear,#dcard,#dsolist,.dmk")) hidePanel(); });
+if(!DREAM&&!SAVER&&!TOUCH) setTimeout(showPanel,1200);
+
+// ---------------- Pilot (Android TV) i klawiatura: strzałki, OK, Wstecz ----------------
+function navItems(){
+  const sel='#dcard.open button, #dsolist.open button, #dsolist.open select, #dsolist.open input, #panel.show button, #panel.show input, #panel.show select';
+  return [...document.querySelectorAll(sel)].filter(e=>e.offsetParent!==null&&!e.disabled);
+}
+function navMove(dir){
+  const items=navItems(); if(!items.length) return false;
+  const cur=document.activeElement;
+  if(!items.includes(cur)){ (items.find(e=>e.closest("#dcard.open"))||items.find(e=>e.closest("#dsolist.open")&&e.classList.contains("ditem"))||
+     items.find(e=>e.matches("#scenes button.on"))||items.find(e=>e.closest("#panel"))||items[0]).focus(); return true; }
+  // nawigacja przestrzenna po krawędziach (jak w Android TV): odstęp w kierunku ruchu + przesunięcie w bok
+  const r0=cur.getBoundingClientRect(), x0=r0.left+r0.width/2, y0=r0.top+r0.height/2, H=dir==="ArrowRight"||dir==="ArrowLeft";
+  let best=null, bs=1e9;
+  for(const e of items){ if(e===cur) continue;
+    const r=e.getBoundingClientRect();
+    const main=dir==="ArrowRight"?r.left-r0.right:dir==="ArrowLeft"?r0.left-r.right:dir==="ArrowDown"?r.top-r0.bottom:r0.top-r.bottom;
+    const cm=dir==="ArrowRight"?r.left+r.width/2-x0:dir==="ArrowLeft"?x0-r.left-r.width/2:dir==="ArrowDown"?r.top+r.height/2-y0:y0-r.top-r.height/2;
+    if(cm<=4||main<-r0[H?"width":"height"]/2) continue;
+    const gap=H?Math.max(0,r.top-r0.bottom,r0.top-r.bottom):Math.max(0,r.left-r0.right,r0.left-r.right);
+    const off=H?Math.abs(r.top+r.height/2-y0):Math.abs(r.left+r.width/2-x0);
+    const sc=Math.max(0,main)+(gap>0?1000+gap*3:0)+off*.15; if(sc<bs){bs=sc;best=e;} }   // najpierw ten sam rząd/kolumna
+  if(best){ best.focus(); best.scrollIntoView({block:"nearest"}); }
+  return true;
+}
+window.tvBack=function(){                          // wywoływane przez aplikację Android przy klawiszu Wstecz
+  if($("dcard").classList.contains("open")){ $("dcard").querySelector(".dx").click();
+    const it=CARD_BACK&&$("dsolist").classList.contains("open")&&$("dsolist").querySelector('.ditem[data-id="'+CARD_BACK+'"]'); if(it) it.focus(); return true; }
+  if($("dsolist").classList.contains("open")){ $("dsolist").classList.remove("open"); return true; }
+  if($("panel").classList.contains("show")){ hidePanel(); return true; }
+  return false;
+};
+addEventListener("keydown",e=>{
+  if(DREAM||SAVER) return;
+  const k=e.key, arrows=["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"];
+  if(k==="Escape"||k==="GoBack"||k==="BrowserBack"){ if(window.tvBack()) e.preventDefault(); return; }
+  const open=$("panel").classList.contains("show")||$("dsolist").classList.contains("open")||$("dcard").classList.contains("open");
+  if(!open&&(arrows.includes(k)||k==="Enter"||k==="ContextMenu"||k==="MediaPlayPause")){
+    e.preventDefault(); showPanel();
+    const first=()=>{ if(!navItems().includes(document.activeElement)){ const b=$("panel").querySelector("#scenes button.on")||$("panel").querySelector("#scenes button"); if(b) b.focus(); } };
+    setTimeout(first,60); setTimeout(first,400); return; }
+  if($("panel").classList.contains("show")) showPanel();   // tylko odśwież licznik – lista/karta nie wysuwają panelu
+  if(open&&(arrows.includes(k)||k==="Enter")&&!navItems().includes(document.activeElement)){ e.preventDefault(); navMove("ArrowDown"); return; }   // nic nie zaznaczone: pierwszy klawisz zaznacza
+  if(arrows.includes(k)){
+    const a=document.activeElement;
+    if(a&&a.type==="range"&&(k==="ArrowLeft"||k==="ArrowRight")) return;     // suwak: zmiana wartości
+    if(a&&(a.type==="search"||a.type==="text")&&(k==="ArrowLeft"||k==="ArrowRight")&&a.value) return;   // kursor w polu tekstowym
+    e.preventDefault(); navMove(k);
+  }
+});
+
+// ---------------- Pętla renderowania z adaptacyjną rozdzielczością ----------------
+// TV/wygaszacz: limit 30 kl./s, niższa rozdzielczość (dpr 1, skala 0,22–0,55), lżejszy shader (LOWQ)
+let scale=LOWQ?0.38:0.5, last=performance.now(), avg=LOWQ?34:20, lastAdapt=0, lastDraw=0;
+const t0=performance.now();
+function frame(ts){
+  if(LOWQ&&ts-lastDraw<40){ requestAnimationFrame(frame); return; } lastDraw=ts;   // TV: ok. 24 kl./s
+  const dt=ts-last; last=ts; avg=avg*0.92+Math.min(dt,200)*0.08;
+  if(S.quality===0 && ts-lastAdapt>1200){ lastAdapt=ts;
+    const smin=LOWQ?0.22:0.35, smax=LOWQ?0.55:1, hi=LOWQ?52:30, lo=LOWQ?44:19;
+    if(avg>hi&&scale>smin) scale=Math.max(smin,scale*0.87); else if(avg<lo&&scale<smax) scale=Math.min(smax,scale*1.07); }
+  const sc=LOWQ?[scale,.6,.45,.3][S.quality]:S.quality===1?1:S.quality===2?0.75:S.quality===3?0.5:scale;
+  if(lostCtx){requestAnimationFrame(frame);return;}
+  const dpr=LOWQ?1:Math.min(devicePixelRatio||1,1.5);
+  const w=Math.max(64,Math.round(innerWidth*dpr*sc)), h=Math.max(36,Math.round(innerHeight*dpr*sc));
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
+  gl.viewport(0,0,w,h);
+  useScene(S.scene);
+  const st=astro(now()), MS=moonScreen();
+  gl.uniform2f(U.uRes,w,h); gl.uniform1f(U.uTime,(ts-t0)/1000);
+  gl.uniform3f(U.uL,G.L[0],G.L[1],G.L[2]); gl.uniform1f(U.uRot,G.rot); gl.uniform1f(U.uIllum,G.illum); gl.uniform1f(U.uMoonI,G.moonI);
+  gl.uniform1f(U.uMoonAng,0.034*S.size/100*Math.pow(1.866/FOC(),0.75)); /* szeroki kąt = większy Księżyc */ gl.uniform1f(U.uBright,S.bright/100); gl.uniform1f(U.uGlow,S.glow/100);
+  gl.uniform1f(U.uClouds,S.clouds/100); gl.uniform1f(U.uScene,S.scene);
+  gl.uniform1f(U.uLST,st.lst); gl.uniform1f(U.uLat,LAT*rad); gl.uniform1f(U.uCamAz,Math.PI); gl.uniform1f(U.uMoonEl,MS.el); gl.uniform1f(U.uShake,S.shake/100); gl.uniform1f(U.uFocal,FOC()); gl.uniform1f(U.uCityL,S.city/100); gl.uniform1f(U.uSunAlt,effSun(st)); document.body.classList.toggle("sky-light",effSun(st)>-2*rad);
+  { const a=new Float32Array(28), c=new Float32Array(21);
+    PLANETS.forEach((P,i)=>{a.set([...P.dir,(P.alt>-0.02&&P.inRange)?P.flux:0],i*4);c.set(P.col,i*3);});
+    gl.uniform4fv(U.uPl,a); gl.uniform3fv(U.uPlC,c); }
+  updateLabels((ts-t0)/1000); dsoMarkers((ts-t0)/1000); gl.uniform1f(U.uSunAz,st.sunAz-Math.PI); gl.uniform1f(U.uGrain,S.grain/100); gl.uniform1f(U.uMoonAz,MS.az);
+  gl.uniform1f(U.uHasTex,hasTex); gl.uniform1i(U.uTexC,0); gl.uniform1i(U.uTexH,1);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
