@@ -148,7 +148,7 @@
     <button data-s="0">🌊 Woda</button><button data-s="1">🌲 Las</button><button data-s="2">🏙️ Miasto z daleka</button>
     <button data-s="3">🏔️ Góry</button><button data-s="4">✨ Samo niebo</button>
     <span class="sp"></span><button id="pclose" aria-label="Zamknij ustawienia">✕ Zamknij</button>
-    <button id="dsobtn">🔭 Cele foto</button><button id="dsolistbtn">Lista celów</button><button id="cloudauto">☁ Chmury: prognoza</button><button id="daymode">☀ Tryb dzienny: wł.</button><button id="labels">Etykiety planet: wł.</button><button id="qual">Jakość: Auto</button><button id="fs">⛶ Pełny ekran</button>
+    <button id="dsobtn">🔭 Cele foto</button><button id="dsolistbtn">Lista celów</button><button id="cloudauto">☁ Chmury: prognoza</button><button id="autoref">🔄 Auto-odświeżanie: wł.</button><button id="daymode">☀ Tryb dzienny: wł.</button><button id="labels">Etykiety planet: wł.</button><button id="qual">Jakość: Auto</button><button id="fs">⛶ Pełny ekran</button>
   </div>
   <div class="row">
     <label class="sl"><span>Jasność <b id="v_bright"></b></span><input id="bright" type="range" min="20" max="250"></label>
@@ -957,7 +957,7 @@ const pad=n=>String(n).padStart(2,"0");
 const store={get(k,d){try{const v=localStorage.getItem("ksz3d_"+k);return v===null?d:JSON.parse(v);}catch(e){return d;}},
              set(k,v){try{localStorage.setItem("ksz3d_"+k,JSON.stringify(v));}catch(e){}}};
 const S={scene:store.get("scene",0),bright:store.get("bright",100),glow:store.get("glow",100),size:store.get("size",100),
-         clouds:store.get("clouds",30),cloudAuto:store.get("cloudAuto",true),shake:store.get("shake",20),city:store.get("city",40),labels:store.get("labels",true),daymode:store.get("daymode",true),dso:store.get("dso",true),dsoN:store.get("dsoN",12),grain:store.get("grain",25),quality:store.get("quality",LOWQ?3:0)};
+         clouds:store.get("clouds",30),autoRef:store.get("autoRef",true),cloudAuto:store.get("cloudAuto",true),shake:store.get("shake",20),city:store.get("city",40),labels:store.get("labels",true),daymode:store.get("daymode",true),dso:store.get("dso",true),dsoN:store.get("dsoN",12),grain:store.get("grain",25),quality:store.get("quality",LOWQ?3:0)};
 const m=/scene=(\d)/.exec(location.search); if(m) S.scene=+m[1];
 const mt=/[?&]t=([^&]+)/.exec(location.search); const TBASE=mt?Date.parse(decodeURIComponent(mt[1]))-Date.now():0; let TOFF=TBASE;
 const now=()=>new Date(Date.now()+TOFF);
@@ -1718,6 +1718,7 @@ function applyUI(){
   $("dsobtn").textContent="🔭 Cele foto: "+(S.dso?"wł.":"wył."); $("dsobtn").classList.toggle("on",S.dso);
   $("daymode").textContent="☀ Tryb dzienny: "+(S.daymode?"wł.":"wył."); $("daymode").classList.toggle("on",S.daymode);
   $("labels").textContent="Etykiety planet: "+(S.labels?"wł.":"wył."); $("labels").classList.toggle("on",S.labels);
+  $("autoref").textContent="🔄 Auto-odświeżanie: "+(S.autoRef?"wł.":"wył."); $("autoref").classList.toggle("on",S.autoRef);
   $("cloudauto").textContent="☁ Chmury: "+(S.cloudAuto?"prognoza "+LOC.name:"ręcznie"); $("cloudauto").classList.toggle("on",S.cloudAuto);
   if(S.cloudAuto) $("v_clouds").textContent=S.clouds+"% · "+(WX.ok?"prognoza":"brak prognozy");
 }
@@ -1726,7 +1727,10 @@ document.querySelectorAll("#scenes button[data-s]").forEach(b=>b.onclick=()=>{S.
   if(k==="clouds"&&S.cloudAuto){ S.cloudAuto=false; store.set("cloudAuto",false); }   // ruszenie suwaka = gęstość ręczna
   applyUI();});
 $("cloudauto").onclick=()=>{ S.cloudAuto=!S.cloudAuto; store.set("cloudAuto",S.cloudAuto); if(S.cloudAuto) applyClouds(); else applyUI(); };
-fetchWX(); setInterval(fetchWX,30*60000); setInterval(applyClouds,15000);
+// auto-odświeżanie (domyślnie wł.): prognoza co 30 min; na TV aplikacja co godzinę sprawdza też nową wersję strony
+// (aplikacja czyta to ustawienie z localStorage: ksz3d_autoRef). Wyłączone: prognoza tylko przy starcie.
+fetchWX(); setInterval(()=>{ if(S.autoRef) fetchWX(); },30*60000); setInterval(applyClouds,15000);
+$("autoref").onclick=()=>{ S.autoRef=!S.autoRef; store.set("autoRef",S.autoRef); if(S.autoRef) fetchWX(); applyUI(); };
 $("dsobtn").onclick=()=>{S.dso=!S.dso;store.set("dso",S.dso);applyUI();};
 $("dsolistbtn").onclick=()=>{$("dsolist").classList.toggle("open");renderList();
   if(document.body.classList.contains("touch")||TV){ hidePanel(); }
