@@ -158,7 +158,7 @@
     <label class="sl"><span>Chmury <b id="v_clouds"></b></span><input id="clouds" type="range" min="0" max="100"></label>
     <label class="sl"><span>Drżenie kamery <b id="v_shake"></b></span><input id="shake" type="range" min="0" max="100"></label>
     <label class="sl"><span>Szum <b id="v_grain"></b></span><input id="grain" type="range" min="0" max="100"></label>
-    <label class="sl"><span>Światła miasta <b id="v_city"></b></span><input id="city" type="range" min="0" max="100"></label>
+    <label class="sl" id="cityrow"><span>Światła miasta <b id="v_city"></b></span><input id="city" type="range" min="0" max="100"></label>
   </div>
   <div class="row">
     <label class="sl" style="flex:4"><span>Czas <b id="v_time">teraz</b></span><input id="tshift" type="range" min="0" max="24" step="0.25" value="0"></label>
@@ -1721,7 +1721,8 @@ function applyUI(){
   $("labels").textContent="Etykiety planet: "+(S.labels?"wł.":"wył."); $("labels").classList.toggle("on",S.labels);
   $("autoref").textContent="🔄 Auto-odświeżanie: "+(S.autoRef?"wł.":"wył."); $("autoref").classList.toggle("on",S.autoRef);
   $("cloudauto").textContent="☁ Chmury: "+(S.cloudAuto?"prognoza "+LOC.name:"ręcznie (suwak)"); $("cloudauto").classList.toggle("on",S.cloudAuto);
-  $("clouds").disabled=S.cloudAuto;   // w trybie prognozy suwak zablokowany (pilot go pomija)
+  $("clouds").disabled=S.cloudAuto;
+  $("cityrow").style.display=S.scene===2?"":"none";   // światła miasta tylko w scenie „Miasto z daleka”   // w trybie prognozy suwak zablokowany (pilot go pomija)
   if(S.cloudAuto) $("v_clouds").textContent=S.clouds+"% · "+(WX.ok?"prognoza":"brak prognozy");
 }
 document.querySelectorAll("#scenes button[data-s]").forEach(b=>b.onclick=()=>{S.scene=+b.dataset.s;store.set("scene",S.scene);applyUI();});
