@@ -28,6 +28,13 @@
   .row+.row{margin-top:12px}
   #locrow .lbl{font-size:13px;opacity:.85} #locq{flex:1 1 160px;min-width:0;padding:7px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.3);color:inherit;font:inherit;font-size:14px}
   body.tv #locme{display:none}
+  body.tv #info{left:26px;top:16px} body.tv #info .phase{font-size:21px} body.tv #info .sub{font-size:10.5px;line-height:1.4;margin-top:3px}   /* TV: mniejsze opisy */
+  .dmk.tvsel i{box-shadow:0 0 0 3px #fff,0 0 14px 4px var(--c);transform:rotate(45deg) scale(1.35)}
+  .dmk.tvsel.r span{left:auto;right:16px;text-align:right}
+  .dmk.tvsel span{opacity:1;font-weight:700;visibility:visible!important;background:rgba(10,14,24,.75);padding:1px 6px;border-radius:6px}
+  #tvhint{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);font-size:11px;opacity:0;transition:opacity .6s;pointer-events:none;
+    background:rgba(10,14,24,.6);padding:4px 10px;border-radius:10px;color:#dfe6f3;z-index:5}
+  body.tv #tvhint.show{opacity:.85}
   body.tv #dsolist{top:12px;bottom:12px;right:12px;width:380px}            /* TV: lista na całą wysokość, panel jej nie zasłania */
   body.tv #dcard{top:12px;max-height:calc(100vh - 24px)}
   #locres{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px} #locres:empty{display:none} #locres button{font-size:13px} #locres .note{font-size:12px;opacity:.8}
@@ -132,6 +139,7 @@
 <div id="dsomarks"></div>
 <div id="dcard"></div>
 <div id="dsolist"><header><b>🔭 Cele dla DWARF mini<small id="dsosrc" style="display:block;font-weight:400;opacity:.6;font-size:11px"></small></b><select id="dsosort"><option value="best">Najlepsze tej nocy</option><option value="photo">Do zdjęć Dwarfem: wypełniają kadr</option><option value="now">Najwyżej teraz</option><option value="near">Najbliżej Ziemi</option></select><button id="dsoclose">✕</button></header><div class="dfilt"><select id="dsotype"><option value="">Wszystkie typy</option><option value="EN,RN,SNR,DN,PN">Mgławice</option><option value="G">Galaktyki</option><option value="OC,GC">Gromady</option><option value="KOM">Komety</option><option value="MET">Roje meteorów</option></select><input id="dsoq" type="search" placeholder="Szukaj: M42, Orion, Wir…"><select id="dsosky" style="flex-basis:100%"><option value="12">Na niebie: 12 najlepszych</option><option value="30">Na niebie: 30 najlepszych</option><option value="0">Na niebie: wszystkie nad horyzontem (wg filtra typu)</option></select></div><div id="dsoitems"></div></div>
+<div id="tvhint">◀ ▶ cele na niebie · OK – szczegóły · ▼ ustawienia · Wstecz – wyjdź</div>
 <button id="gear" aria-label="Ustawienia">⚙ Ustawienia</button>
 <div id="panel">
   <div class="row" id="locrow"><span class="lbl">📍 Miejsce:</span><input id="locq" type="search" enterkeyhint="search" placeholder="np. Wrocław, Paryż albo 51.11, 17.03"><button id="locgo">Szukaj</button><button id="locme">Moja lokalizacja</button></div>
@@ -1355,7 +1363,7 @@ function dsoMarkers(tsec){
       const cd=$("dcard"); if(cd.classList.contains("open")){ const r=cd.getBoundingClientRect();   // nie chowaj znacznika pod kartą
         if(r.width<W*.6&&sx>r.left-30&&sx<r.right+30&&sy>r.top-20&&sy<r.bottom+20) sx=r.left<W/2?r.right+34:r.left-34; } }
     else if(sx<0||sx>W||sy<0||sy>H){ el.style.display="none"; continue; }
-    el.classList.toggle("edge",!!edge); el.classList.toggle("r",edge>0);
+    el.classList.toggle("edge",!!edge); el.classList.toggle("r",edge>0||(id===TVSEL&&sx>W-230));   // podpis po lewej przy prawej krawędzi
     el.querySelector("b.ar").textContent=edge<0?"◀":"▶";
     const lt=edge?el._lbl+" · za kadrem: "+azName(p.cur.az)+" "+Math.round(p.cur.az/rad)+"°, "+Math.round(p.cur.alt/rad)+"° wys.":el._lbl;
     if(el._lt!==lt){ el.querySelector("span").textContent=lt; el._lt=lt; el._w=0; }
@@ -1366,7 +1374,7 @@ function dsoMarkers(tsec){
   const vis=Object.values(dsoDivs).filter(e=>e.style.display!=="none").sort((a,b)=>b._s-a._s), placed=[];
   const busy=["info","clock"].map(i=>$(i)).filter(x=>x).map(x=>x.getBoundingClientRect()).filter(r=>r.width>0); // napisy HUD
   for(const e of vis){ const sp=e.querySelector("span"), w=e._w||(e._w=sp.offsetWidth)||120, x0=e.classList.contains("r")?e._x-14-w:e._x+12;
-    const ok=e.classList.contains("sel")||!busy.some(r=>x0<r.right&&x0+w>r.left&&e._y>r.top-9&&e._y<r.bottom+9)&&!placed.some(r=>x0<r.x+r.w&&x0+w>r.x&&Math.abs(e._y-r.y)<17);
+    const ok=e.classList.contains("sel")||e.classList.contains("tvsel")||!busy.some(r=>x0<r.right&&x0+w>r.left&&e._y>r.top-9&&e._y<r.bottom+9)&&!placed.some(r=>x0<r.x+r.w&&x0+w>r.x&&Math.abs(e._y-r.y)<17);
     sp.style.visibility=ok?"visible":"hidden"; if(ok) placed.push({x:x0,y:e._y,w}); }
 }
 function hm2(t){const d=new Date(t);return pad(d.getHours())+":"+pad(d.getMinutes());}
@@ -1794,11 +1802,27 @@ function navMove(dir){
   if(best){ best.focus(); best.scrollIntoView({block:"nearest"}); }
   return true;
 }
+// ---- Pilot: wybór celu na niebie (◀ ▶), OK otwiera kartę ----
+let TVSEL=null;
+function tvSel(id){
+  if(TVSEL&&dsoDivs[TVSEL]) dsoDivs[TVSEL].classList.remove("tvsel");
+  TVSEL=id; if(id&&dsoDivs[id]) dsoDivs[id].classList.add("tvsel");
+}
+function tvStep(d){
+  const vis=Object.entries(dsoDivs).filter(([i,e])=>e.style.display!=="none").sort((a,b)=>a[1]._x-b[1]._x||a[1]._y-b[1]._y);
+  if(!vis.length) return;
+  let k=vis.findIndex(([i])=>i===TVSEL);
+  k=k<0?(d>0?0:vis.length-1):(k+d+vis.length)%vis.length;
+  tvSel(vis[k][0]); tvHint();
+}
+let hintT=0; function tvHint(){ if(!TV) return; $("tvhint").classList.add("show"); clearTimeout(hintT); hintT=setTimeout(()=>$("tvhint").classList.remove("show"),6000); }
+if(TV) setTimeout(tvHint,4000);
 window.tvBack=function(){                          // wywoływane przez aplikację Android przy klawiszu Wstecz
   if($("dcard").classList.contains("open")){ $("dcard").querySelector(".dx").click();
     const it=CARD_BACK&&$("dsolist").classList.contains("open")&&$("dsolist").querySelector('.ditem[data-id="'+CARD_BACK+'"]'); if(it) it.focus(); return true; }
   if($("dsolist").classList.contains("open")){ $("dsolist").classList.remove("open"); return true; }
   if($("panel").classList.contains("show")){ hidePanel(); return true; }
+  if(TVSEL){ tvSel(null); return true; }
   return false;
 };
 addEventListener("keydown",e=>{
@@ -1806,8 +1830,10 @@ addEventListener("keydown",e=>{
   const k=e.key, arrows=["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"];
   if(k==="Escape"||k==="GoBack"||k==="BrowserBack"){ if(window.tvBack()) e.preventDefault(); return; }
   const open=$("panel").classList.contains("show")||$("dsolist").classList.contains("open")||$("dcard").classList.contains("open");
+  if(!open&&(k==="ArrowLeft"||k==="ArrowRight")){ e.preventDefault(); tvStep(k==="ArrowRight"?1:-1); return; }   // pilot: przeglądanie celów na niebie
+  if(!open&&k==="Enter"&&TVSEL&&dsoDivs[TVSEL]&&dsoDivs[TVSEL].style.display!=="none"){ e.preventDefault(); openCard(TVSEL); return; }
   if(!open&&(arrows.includes(k)||k==="Enter"||k==="ContextMenu"||k==="MediaPlayPause")){
-    e.preventDefault(); showPanel();
+    e.preventDefault(); tvSel(null); showPanel();
     const first=()=>{ if(!navItems().includes(document.activeElement)){ const b=$("panel").querySelector("#scenes button.on")||$("panel").querySelector("#scenes button"); if(b) b.focus(); } };
     setTimeout(first,60); setTimeout(first,400); return; }
   if($("panel").classList.contains("show")) showPanel();   // tylko odśwież licznik – lista/karta nie wysuwają panelu
