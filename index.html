@@ -26,6 +26,7 @@
   body.touch #pclose{display:inline-block}
   .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .row+.row{margin-top:12px}
+  input[type=range]:disabled{opacity:.45;filter:grayscale(1)}
   #locrow .lbl{font-size:13px;opacity:.85} #locq{flex:1 1 160px;min-width:0;padding:7px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.3);color:inherit;font:inherit;font-size:14px}
   body.tv #locme{display:none}
   body.tv #info{left:26px;top:16px} body.tv #info .phase{font-size:21px} body.tv #info .sub{font-size:10.5px;line-height:1.4;margin-top:3px}   /* TV: mniejsze opisy */
@@ -957,7 +958,7 @@ const pad=n=>String(n).padStart(2,"0");
 const store={get(k,d){try{const v=localStorage.getItem("ksz3d_"+k);return v===null?d:JSON.parse(v);}catch(e){return d;}},
              set(k,v){try{localStorage.setItem("ksz3d_"+k,JSON.stringify(v));}catch(e){}}};
 const S={scene:store.get("scene",0),bright:store.get("bright",100),glow:store.get("glow",100),size:store.get("size",100),
-         clouds:store.get("clouds",30),autoRef:store.get("autoRef",true),cloudAuto:store.get("cloudAuto",true),shake:store.get("shake",20),city:store.get("city",40),labels:store.get("labels",true),daymode:store.get("daymode",true),dso:store.get("dso",true),dsoN:store.get("dsoN",12),grain:store.get("grain",25),quality:store.get("quality",LOWQ?3:0)};
+         clouds:store.get("clouds",30),autoRef:store.get("autoRef",true),cloudAuto:true,   /* przy każdym starcie chmury z prognozy; ręcznie tylko przyciskiem „☁ Chmury” */shake:store.get("shake",20),city:store.get("city",40),labels:store.get("labels",true),daymode:store.get("daymode",true),dso:store.get("dso",true),dsoN:store.get("dsoN",12),grain:store.get("grain",25),quality:store.get("quality",LOWQ?3:0)};
 const m=/scene=(\d)/.exec(location.search); if(m) S.scene=+m[1];
 const mt=/[?&]t=([^&]+)/.exec(location.search); const TBASE=mt?Date.parse(decodeURIComponent(mt[1]))-Date.now():0; let TOFF=TBASE;
 const now=()=>new Date(Date.now()+TOFF);
@@ -1719,14 +1720,14 @@ function applyUI(){
   $("daymode").textContent="☀ Tryb dzienny: "+(S.daymode?"wł.":"wył."); $("daymode").classList.toggle("on",S.daymode);
   $("labels").textContent="Etykiety planet: "+(S.labels?"wł.":"wył."); $("labels").classList.toggle("on",S.labels);
   $("autoref").textContent="🔄 Auto-odświeżanie: "+(S.autoRef?"wł.":"wył."); $("autoref").classList.toggle("on",S.autoRef);
-  $("cloudauto").textContent="☁ Chmury: "+(S.cloudAuto?"prognoza "+LOC.name:"ręcznie"); $("cloudauto").classList.toggle("on",S.cloudAuto);
+  $("cloudauto").textContent="☁ Chmury: "+(S.cloudAuto?"prognoza "+LOC.name:"ręcznie (suwak)"); $("cloudauto").classList.toggle("on",S.cloudAuto);
+  $("clouds").disabled=S.cloudAuto;   // w trybie prognozy suwak zablokowany (pilot go pomija)
   if(S.cloudAuto) $("v_clouds").textContent=S.clouds+"% · "+(WX.ok?"prognoza":"brak prognozy");
 }
 document.querySelectorAll("#scenes button[data-s]").forEach(b=>b.onclick=()=>{S.scene=+b.dataset.s;store.set("scene",S.scene);applyUI();});
 ["bright","glow","size","clouds","shake","grain","city"].forEach(k=>$(k).oninput=e=>{S[k]=+e.target.value;store.set(k,S[k]);
-  if(k==="clouds"&&S.cloudAuto){ S.cloudAuto=false; store.set("cloudAuto",false); }   // ruszenie suwaka = gęstość ręczna
   applyUI();});
-$("cloudauto").onclick=()=>{ S.cloudAuto=!S.cloudAuto; store.set("cloudAuto",S.cloudAuto); if(S.cloudAuto) applyClouds(); else applyUI(); };
+$("cloudauto").onclick=()=>{ S.cloudAuto=!S.cloudAuto; if(S.cloudAuto) applyClouds(); else { S.clouds=+$("clouds").value; applyUI(); } };
 // auto-odświeżanie (domyślnie wł.): prognoza co 30 min; na TV aplikacja co godzinę sprawdza też nową wersję strony
 // (aplikacja czyta to ustawienie z localStorage: ksz3d_autoRef). Wyłączone: prognoza tylko przy starcie.
 fetchWX(); setInterval(()=>{ if(S.autoRef) fetchWX(); },30*60000); setInterval(applyClouds,15000);
