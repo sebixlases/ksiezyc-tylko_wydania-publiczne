@@ -31,6 +31,10 @@
   body.tv #locme{display:none}
   body.tv #info{left:26px;top:16px} body.tv #info .phase{font-size:21px} body.tv #info .sub{font-size:10.5px;line-height:1.4;margin-top:3px}   /* TV: mniejsze opisy */
   .dmk.tvsel i{box-shadow:0 0 0 3px #fff,0 0 14px 4px var(--c);transform:rotate(45deg) scale(1.35)}
+  #compass{position:fixed;inset:0;pointer-events:none;z-index:2}
+  #compass b{position:absolute;transform:translate(-50%,-100%);font:600 11px/1 system-ui,sans-serif;color:rgba(230,236,248,.7);
+    text-shadow:0 1px 3px #000;letter-spacing:.5px} #compass b.main{font-size:13px;color:rgba(255,236,170,.9)}
+  body.sky-light #compass b{color:rgba(20,28,44,.75);text-shadow:none}
   .dmk.tvsel.r span{left:auto;right:16px;text-align:right}
   .dmk.tvsel span{opacity:1;font-weight:700;visibility:visible!important;background:rgba(10,14,24,.75);padding:1px 6px;border-radius:6px}
   #tvhint{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);font-size:11px;opacity:0;transition:opacity .6s;pointer-events:none;
@@ -137,7 +141,7 @@
 <div id="clock" class="shadow"></div>
 <div id="err"></div>
 <div id="plabels"></div>
-<div id="dsomarks"></div>
+<div id="dsomarks"></div><div id="compass"></div>
 <div id="dcard"></div>
 <div id="dsolist"><header><b>🔭 Cele dla DWARF mini<small id="dsosrc" style="display:block;font-weight:400;opacity:.6;font-size:11px"></small></b><select id="dsosort"><option value="best">Najlepsze tej nocy</option><option value="photo">Do zdjęć Dwarfem: wypełniają kadr</option><option value="now">Najwyżej teraz</option><option value="near">Najbliżej Ziemi</option></select><button id="dsoclose">✕</button></header><div class="dfilt"><select id="dsotype"><option value="">Wszystkie typy</option><option value="EN,RN,SNR,DN,PN">Mgławice</option><option value="G">Galaktyki</option><option value="OC,GC">Gromady</option><option value="KOM">Komety</option><option value="MET">Roje meteorów</option></select><input id="dsoq" type="search" placeholder="Szukaj: M42, Orion, Wir…"><select id="dsosky" style="flex-basis:100%"><option value="12">Na niebie: 12 najlepszych</option><option value="30">Na niebie: 30 najlepszych</option><option value="0">Na niebie: wszystkie nad horyzontem (wg filtra typu)</option></select></div><div id="dsoitems"></div></div>
 <div id="tvhint">◀ ▶ cele na niebie · OK – szczegóły · ▼ ustawienia · Wstecz – wyjdź</div>
@@ -149,7 +153,7 @@
     <button data-s="0">🌊 Woda</button><button data-s="1">🌲 Las</button><button data-s="2">🏙️ Miasto z daleka</button>
     <button data-s="3">🏔️ Góry</button><button data-s="4">✨ Samo niebo</button>
     <span class="sp"></span><button id="pclose" aria-label="Zamknij ustawienia">✕ Zamknij</button>
-    <button id="dsobtn">🔭 Cele foto</button><button id="dsolistbtn">Lista celów</button><button id="cloudauto">☁ Chmury: prognoza</button><button id="autoref">🔄 Auto-odświeżanie: wł.</button><button id="daymode">☀ Tryb dzienny: wł.</button><button id="labels">Etykiety planet: wł.</button><button id="qual">Jakość: Auto</button><button id="fs">⛶ Pełny ekran</button>
+    <button id="dsobtn">🔭 Cele foto</button><button id="dsolistbtn">Lista celów</button><button id="sky360">🧭 Niebo 360°: wył.</button><button id="cloudauto">☁ Chmury: prognoza</button><button id="autoref">🔄 Auto-odświeżanie: wł.</button><button id="daymode">☀ Tryb dzienny: wł.</button><button id="labels">Etykiety planet: wł.</button><button id="qual">Jakość: Auto</button><button id="fs">⛶ Pełny ekran</button>
   </div>
   <div class="row">
     <label class="sl"><span>Jasność <b id="v_bright"></b></span><input id="bright" type="range" min="20" max="250"></label>
@@ -958,7 +962,7 @@ const pad=n=>String(n).padStart(2,"0");
 const store={get(k,d){try{const v=localStorage.getItem("ksz3d_"+k);return v===null?d:JSON.parse(v);}catch(e){return d;}},
              set(k,v){try{localStorage.setItem("ksz3d_"+k,JSON.stringify(v));}catch(e){}}};
 const S={scene:store.get("scene",0),bright:store.get("bright",100),glow:store.get("glow",100),size:store.get("size",100),
-         clouds:store.get("clouds",30),autoRef:store.get("autoRef",true),cloudAuto:true,   /* przy każdym starcie chmury z prognozy; ręcznie tylko przyciskiem „☁ Chmury” */shake:store.get("shake",20),city:store.get("city",40),labels:store.get("labels",true),daymode:store.get("daymode",true),dso:store.get("dso",true),dsoN:store.get("dsoN",12),grain:store.get("grain",25),quality:store.get("quality",LOWQ?3:0)};
+         clouds:store.get("clouds",30),sky360:store.get("sky360",false),autoRef:store.get("autoRef",true),cloudAuto:true,   /* przy każdym starcie chmury z prognozy; ręcznie tylko przyciskiem „☁ Chmury” */shake:store.get("shake",20),city:store.get("city",40),labels:store.get("labels",true),daymode:store.get("daymode",true),dso:store.get("dso",true),dsoN:store.get("dsoN",12),grain:store.get("grain",25),quality:store.get("quality",LOWQ?3:0)};
 const m=/scene=(\d)/.exec(location.search); if(m) S.scene=+m[1];
 const mt=/[?&]t=([^&]+)/.exec(location.search); const TBASE=mt?Date.parse(decodeURIComponent(mt[1]))-Date.now():0; let TOFF=TBASE;
 const now=()=>new Date(Date.now()+TOFF);
@@ -1337,6 +1341,18 @@ function updateDSO(){
 
 // ---------------- HUD: znaczniki, lista, karta ----------------
 const dsoDivs={}; let dsoSel=null;
+// kierunki świata na horyzoncie (N, NE, E…) – pomagają w panoramie, szczególnie w trybie 360°
+const CMP=["N","NE","E","SE","S","SW","W","NW","N"].map((n,k)=>{ const b=document.createElement("b"); b.textContent=n; if(k%2===0) b.className="main"; return b; });
+function compass(tsec){
+  const box=$("compass"); if(!box.childElementCount) CMP.forEach(b=>box.appendChild(b));
+  const W=innerWidth, H=innerHeight;
+  CMP.forEach((b,k)=>{
+    const ms=mapSky(2*rad,Math.min(k*45,359.9)*rad); let vis=ms.inRange;   // ostatnie „N” = prawa krawędź w trybie 360°
+    if(vis){ const q=project([Math.sin(ms.az)*Math.cos(ms.el),Math.sin(ms.el),Math.cos(ms.az)*Math.cos(ms.el)],tsec);
+      if(q){ const sx=W/2+q[0]*H, sy=H/2-q[1]*H; vis=sx>-W*.25&&sx<W*1.25; b.style.left=Math.max(12,Math.min(W-12,sx))+"px"; b.style.top=sy+"px"; } else vis=false; }
+    b.style.display=vis?"":"none";
+  });
+}
 function dsoMarkers(tsec){
   const box=$("dsomarks"), W=innerWidth, H=innerHeight;
   if(!S.dso){ box.style.display="none"; return; } box.style.display="";
@@ -1563,7 +1579,9 @@ function mapSky(alt,az){
   const aspect=innerWidth/innerHeight, f=FOC(), halfH=Math.atan(aspect*0.5/f), halfV=Math.atan(0.5/f);
   const top=PITCHEFF()+0.53*halfV;
   let rel=((az-Math.PI)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI;        // -π..π, 0 = południe
-  return {el: alt>=0? alt/(75*rad)*top : alt*0.5-0.02, az: rel/(140*rad)*halfH*0.95, inRange: Math.abs(rel)<=140*rad};
+  // panorama: zwykła NE→S→NW (±140°) albo pełne 360° (N po lewej, E, S w środku, W, N po prawej)
+  const span=(S.sky360?180:140)*rad;
+  return {el: alt>=0? alt/(75*rad)*top : alt*0.5-0.02, az: rel/span*halfH*(S.sky360?0.97:0.95), inRange: S.sky360||Math.abs(rel)<=140*rad};
 }
 function moonScreen(){
   const st=astro(now()); const m=mapSky(st.alt,st.az);
@@ -1716,6 +1734,7 @@ function applyUI(){
   document.querySelectorAll("#scenes button[data-s]").forEach(b=>b.classList.toggle("on",+b.dataset.s===S.scene));
   ["bright","glow","size","clouds","shake","grain","city"].forEach(k=>{$(k).value=S[k];$("v_"+k).textContent=S[k]+"%";});
   $("qual").textContent="Jakość: "+QN[S.quality];
+  $("sky360").textContent="🧭 Niebo 360°: "+(S.sky360?"wł.":"wył."); $("sky360").classList.toggle("on",S.sky360);
   $("dsobtn").textContent="🔭 Cele foto: "+(S.dso?"wł.":"wył."); $("dsobtn").classList.toggle("on",S.dso);
   $("daymode").textContent="☀ Tryb dzienny: "+(S.daymode?"wł.":"wył."); $("daymode").classList.toggle("on",S.daymode);
   $("labels").textContent="Etykiety planet: "+(S.labels?"wł.":"wył."); $("labels").classList.toggle("on",S.labels);
@@ -1734,6 +1753,7 @@ $("cloudauto").onclick=()=>{ S.cloudAuto=!S.cloudAuto; if(S.cloudAuto) applyClou
 fetchWX(); setInterval(()=>{ if(S.autoRef) fetchWX(); },30*60000); setInterval(applyClouds,15000);
 $("autoref").onclick=()=>{ S.autoRef=!S.autoRef; store.set("autoRef",S.autoRef); if(S.autoRef) fetchWX(); applyUI(); };
 $("dsobtn").onclick=()=>{S.dso=!S.dso;store.set("dso",S.dso);applyUI();};
+$("sky360").onclick=()=>{S.sky360=!S.sky360;store.set("sky360",S.sky360);applyUI();};
 $("dsolistbtn").onclick=()=>{$("dsolist").classList.toggle("open");renderList();
   if(document.body.classList.contains("touch")||TV){ hidePanel(); }
   if(TV&&$("dsolist").classList.contains("open")) setTimeout(()=>{ const f=$("dsolist").querySelector(".ditem"); if(f) f.focus(); },60); };
@@ -1878,7 +1898,7 @@ function frame(ts){
   { const a=new Float32Array(28), c=new Float32Array(21);
     PLANETS.forEach((P,i)=>{a.set([...P.dir,(P.alt>-0.02&&P.inRange)?P.flux:0],i*4);c.set(P.col,i*3);});
     gl.uniform4fv(U.uPl,a); gl.uniform3fv(U.uPlC,c); }
-  updateLabels((ts-t0)/1000); dsoMarkers((ts-t0)/1000); gl.uniform1f(U.uSunAz,st.sunAz-Math.PI); gl.uniform1f(U.uGrain,S.grain/100); gl.uniform1f(U.uMoonAz,MS.az);
+  updateLabels((ts-t0)/1000); dsoMarkers((ts-t0)/1000); compass((ts-t0)/1000); gl.uniform1f(U.uSunAz,st.sunAz-Math.PI); gl.uniform1f(U.uGrain,S.grain/100); gl.uniform1f(U.uMoonAz,MS.az);
   gl.uniform1f(U.uHasTex,hasTex); gl.uniform1i(U.uTexC,0); gl.uniform1i(U.uTexH,1);
   gl.drawArrays(gl.TRIANGLES,0,3);
   requestAnimationFrame(frame);
